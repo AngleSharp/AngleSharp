@@ -17,12 +17,18 @@ namespace AngleSharp.Dom
         #region Fields
 
         /// <summary>
-        /// The attributes in order, in the first <see cref="_count"/> slots. Every element owns a
-        /// map, so the storage is the array itself rather than a list wrapping one: the shared
-        /// empty array until there is an attribute, and exactly as long as the tag's attribute
-        /// list when the tree builder fills it (see <see cref="Reserve"/>).
+        /// The attributes in order, in the <see cref="_count"/> slots from <see cref="_start"/>.
+        /// Every element owns a map, so the storage is the array itself rather than a list
+        /// wrapping one: the shared empty array until there is an attribute, and exactly as long
+        /// as the tag's attribute list when the tree builder fills it (see <see cref="Reserve"/>).
         /// </summary>
         private Attr[] _items;
+
+        /// <summary>
+        /// The free region at the front, as in NodeList: removing the attributes in order takes
+        /// the first one each time, which would otherwise shift all the others along.
+        /// </summary>
+        private Int32 _start;
 
         /// <summary>
         /// Maps each qualified name to its first attribute, once a name lookup found more than
@@ -65,7 +71,7 @@ namespace AngleSharp.Dom
         public IAttr? this[String name] => GetNamedItem(name);
 
         /// <inheritdoc />
-        public IAttr? this[Int32 index] => (UInt32)index < (UInt32)_count ? _items[index] : null;
+        public IAttr? this[Int32 index] => (UInt32)index < (UInt32)_count ? _items[_start + index] : null;
 
         #endregion
 
@@ -79,7 +85,7 @@ namespace AngleSharp.Dom
         /// <summary>
         /// Gets the attributes in order, for the loops that must not allocate an enumerator.
         /// </summary>
-        internal ReadOnlySpan<Attr> Items => new(_items, 0, _count);
+        internal ReadOnlySpan<Attr> Items => new(_items, _start, _count);
 
         #endregion
 
@@ -97,11 +103,12 @@ namespace AngleSharp.Dom
         /// </summary>
         internal void Reserve(Int32 capacity)
         {
-            if (capacity > _items.Length)
+            if (capacity > _items.Length - _start)
             {
                 var items = new Attr[capacity];
-                Array.Copy(_items, items, _count);
+                Array.Copy(_items, _start, items, 0, _count);
                 _items = items;
+                _start = 0;
             }
         }
 
@@ -135,7 +142,7 @@ namespace AngleSharp.Dom
         {
             for (var i = 0; i < _count; i++)
             {
-                var attr = _items[i];
+                var attr = _items[_start + i];
 
                 if (localName.Is(attr.LocalName) && namespaceUri.Is(attr.NamespaceUri))
                 {
@@ -197,9 +204,9 @@ namespace AngleSharp.Dom
         {
             for (var i = 0; i < _count; i++)
             {
-                if (localName.Is(_items[i].LocalName) && namespaceUri.Is(_items[i].NamespaceUri))
+                if (localName.Is(_items[_start + i].LocalName) && namespaceUri.Is(_items[_start + i].NamespaceUri))
                 {
-                    var attr = _items[i];
+                    var attr = _items[_start + i];
                     RemoveAt(i);
                     attr.Container = null;
                     NotifyChanged(attr, null, attr.Value, suppressMutationObservers);
@@ -227,9 +234,9 @@ namespace AngleSharp.Dom
         {
             for (var i = 0; i < _count; i++)
             {
-                if (localName.Is(_items[i].LocalName) && namespaceUri.Is(_items[i].NamespaceUri))
+                if (localName.Is(_items[_start + i].LocalName) && namespaceUri.Is(_items[_start + i].NamespaceUri))
                 {
-                    return _items[i];
+                    return _items[_start + i];
                 }
             }
 
@@ -254,10 +261,10 @@ namespace AngleSharp.Dom
 
                 for (var i = 0; i < _count; i++)
                 {
-                    if (localName.Is(_items[i].LocalName) && namespaceUri.Is(_items[i].NamespaceUri))
+                    if (localName.Is(_items[_start + i].LocalName) && namespaceUri.Is(_items[_start + i].NamespaceUri))
                     {
-                        var attr = _items[i];
-                        _items[i] = proposed;
+                        var attr = _items[_start + i];
+                        _items[_start + i] = proposed;
 
                         if (_index is { } index)
                         {
@@ -322,7 +329,7 @@ namespace AngleSharp.Dom
         {
             for (var i = 0; i < _count; i++)
             {
-                yield return _items[i];
+                yield return _items[_start + i];
             }
         }
 
@@ -342,8 +349,9 @@ namespace AngleSharp.Dom
             }
 
             var items = _items;
+            var start = _start;
 
-            for (var i = 0; i < count; i++)
+            for (var i = start; i < start + count; i++)
             {
                 if (items[i].HasName(name))
                 {
@@ -363,7 +371,7 @@ namespace AngleSharp.Dom
             if (index is null)
             {
                 var count = _count;
-                var items = _items;
+                var items = Items;
                 index = new Dictionary<StringOrMemory, Attr>(count, AngleSharp.Html.OrdinalStringOrMemoryComparer.Instance);
 
                 for (var i = 0; i < count; i++)
@@ -387,21 +395,62 @@ namespace AngleSharp.Dom
             return index;
         }
 
-        private Int32 IndexOf(Attr attr) => Array.IndexOf(_items, attr, 0, _count);
+        /// <summary>
+        /// Finds the attribute by reference from both ends at once, so removing the attributes
+        /// one at a time costs no scan in either order.
+        /// </summary>
+        private Int32 IndexOf(Attr attr)
+        {
+            var items = _items;
+            var start = _start;
+            var low = 0;
+            var high = _count - 1;
+
+            while (low <= high)
+            {
+                if (Object.ReferenceEquals(items[start + low], attr))
+                {
+                    return low;
+                }
+
+                if (Object.ReferenceEquals(items[start + high], attr))
+                {
+                    return high;
+                }
+
+                low++;
+                high--;
+            }
+
+            return -1;
+        }
 
         private void Add(Attr attr)
         {
             var items = _items;
             var count = _count;
+            var start = _start;
 
-            if (count == items.Length)
+            if (start + count == items.Length)
             {
-                items = new Attr[count == 0 ? 4 : count * 2];
-                Array.Copy(_items, items, count);
-                _items = items;
+                // Reclaims the front region once it is at least half of the array, otherwise
+                // doubles: either way the next append is free.
+                if (start > 0 && start * 2 >= items.Length)
+                {
+                    Array.Copy(items, start, items, 0, count);
+                    Array.Clear(items, count, start);
+                }
+                else
+                {
+                    items = new Attr[count == 0 ? 4 : items.Length * 2];
+                    Array.Copy(_items, start, items, 0, count);
+                    _items = items;
+                }
+
+                _start = start = 0;
             }
 
-            items[count] = attr;
+            items[start + count] = attr;
             _count = count + 1;
 
             // The tree builder comes here for every attribute it parses, and nearly no map is
@@ -424,10 +473,28 @@ namespace AngleSharp.Dom
         private void RemoveAt(Int32 position)
         {
             var items = _items;
-            var attr = items[position];
+            var start = _start;
+            var attr = items[start + position];
             var count = _count - 1;
-            Array.Copy(items, position + 1, items, position, count - position);
-            items[count] = null!;
+
+            // Shifts whichever side of the position is shorter.
+            if (position < count - position)
+            {
+                Array.Copy(items, start, items, start + 1, position);
+                items[start] = null!;
+                _start = count == 0 ? 0 : start + 1;
+            }
+            else
+            {
+                Array.Copy(items, start + position + 1, items, start + position, count - position);
+                items[start + count] = null!;
+
+                if (count == 0)
+                {
+                    _start = 0;
+                }
+            }
+
             _count = count;
 
             if (_index is { } index)
@@ -482,7 +549,7 @@ namespace AngleSharp.Dom
 
             for (var i = 0; i < _count; i++)
             {
-                var attr = _items[i];
+                var attr = _items[_start + i];
                 var other = attributes[attr.Name];
 
                 if (other is null || !attr.Value.Is(other.Value))
