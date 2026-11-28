@@ -4,6 +4,7 @@ namespace AngleSharp.Core.Tests.Library
     using NUnit.Framework;
     using System;
     using System.Collections.Generic;
+    using System.Linq;
 
     /// <summary>
     /// The child list keeps a free region at its front as well as at its end, so these drive
@@ -91,6 +92,104 @@ namespace AngleSharp.Core.Tests.Library
             }
 
             AssertSame(expected, parent);
+        }
+
+        [Test]
+        public void InsertBeforeMovesLiveRangeBoundariesAfterTheReference()
+        {
+            var document = "<body><div><a></a><b></b><i></i><u></u></div>".ToHtmlDocument();
+            var parent = document.QuerySelector("div");
+            var range = document.CreateRange();
+            range.StartWith(parent, 1);
+            range.EndWith(parent, 3);
+
+            parent.InsertBefore(document.CreateComment("x"), parent.ChildNodes[1]);
+
+            Assert.AreEqual(1, range.Start);
+            Assert.AreEqual(4, range.End);
+
+            var fragment = document.CreateDocumentFragment();
+            fragment.AppendChild(document.CreateTextNode("y"));
+            fragment.AppendChild(document.CreateTextNode("z"));
+            parent.InsertBefore(fragment, parent.ChildNodes[0]);
+
+            Assert.AreEqual(3, range.Start);
+            Assert.AreEqual(6, range.End);
+
+            parent.AppendChild(document.CreateComment("end"));
+
+            Assert.AreEqual(3, range.Start);
+            Assert.AreEqual(6, range.End);
+        }
+
+        [Test]
+        public void InsertBeforeAndReplaceChildQueueRecordsWithTheirSiblings()
+        {
+            var document = "<body><div><a></a><b></b><i></i></div>".ToHtmlDocument();
+            var parent = document.QuerySelector("div");
+            var a = parent.ChildNodes[0];
+            var b = parent.ChildNodes[1];
+            var i = parent.ChildNodes[2];
+            var records = new List<IMutationRecord>();
+            var observer = new MutationObserver((mutations, _) => records.AddRange(mutations));
+            observer.Connect(parent, childList: true);
+
+            var comment = document.CreateComment("x");
+            parent.InsertBefore(comment, b);
+            var span = document.CreateElement("span");
+            parent.ReplaceChild(span, i);
+
+            Assert.AreEqual(2, records.Count);
+            Assert.AreSame(comment, records[0].Added[0]);
+            Assert.AreSame(a, records[0].PreviousSibling);
+            Assert.AreSame(b, records[0].NextSibling);
+            Assert.AreSame(span, records[1].Added[0]);
+            Assert.AreSame(i, records[1].Removed[0]);
+            Assert.IsNull(records[1].NextSibling);
+            AssertSame(new List<INode> { a, comment, b, span }, parent);
+        }
+
+        [Test]
+        public void InsertingBeforeEveryChildKeepsOrderAndLiveCollections()
+        {
+            var document = ("<body>" + String.Concat(Repeat("<br>", 2000))).ToHtmlDocument();
+            var body = document.Body;
+            var children = body.Children;
+            var expected = new List<INode>();
+
+            foreach (var child in new List<INode>(body.ChildNodes))
+            {
+                var comment = document.CreateComment("");
+                body.InsertBefore(comment, child);
+                expected.Add(comment);
+                expected.Add(child);
+                Assert.AreEqual(expected.Count - 1, child.Index());
+            }
+
+            AssertSame(expected, body);
+            Assert.AreEqual(2000, children.Length);
+        }
+
+        [Test]
+        public void UnwrappingEveryElementKeepsTheChildrenInOrder()
+        {
+            var document = ("<body>" + String.Concat(Repeat("<span>x</span><!---->", 2000))).ToHtmlDocument();
+            var body = document.Body;
+            var spans = new List<IElement>(body.Children);
+            var expected = new List<INode>();
+
+            foreach (var node in body.ChildNodes)
+            {
+                expected.Add(node is IElement element ? element.FirstChild : node);
+            }
+
+            foreach (var span in spans)
+            {
+                span.Replace(span.ChildNodes.ToArray());
+            }
+
+            AssertSame(expected, body);
+            Assert.AreEqual(0, body.Children.Length);
         }
 
         [Test]

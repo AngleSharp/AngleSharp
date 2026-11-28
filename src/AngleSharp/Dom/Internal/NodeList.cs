@@ -29,6 +29,16 @@ namespace AngleSharp.Dom
         private Int32 _version;
 
         /// <summary>
+        /// Where the last lookup, insertion or removal happened: a lookup the node's own hint
+        /// cannot answer starts there and works outwards. Walking a parent's children while
+        /// inserting or replacing shifts every later child, so their hints go stale, but the
+        /// one asked for next is then next to the last position rather than anywhere. On a
+        /// 64-bit runtime the field fills padding the other three leave, so the list is no
+        /// larger for it.
+        /// </summary>
+        private Int32 _cursor;
+
+        /// <summary>
         /// Gets an empty node-list. Shouldn't be modified.
         /// </summary>
         internal static readonly NodeList Empty = [];
@@ -161,6 +171,7 @@ namespace AngleSharp.Dom
 
             _items[_start + index] = node;
             Remember(node, index);
+            _cursor = index;
             _count++;
             _version++;
         }
@@ -197,6 +208,7 @@ namespace AngleSharp.Dom
 
             _count--;
             _version++;
+            _cursor = index;
 
             if (_count == 0)
             {
@@ -210,7 +222,7 @@ namespace AngleSharp.Dom
         /// Gets the index of the given node, or -1. Shadows the IEnumerable extension, which
         /// boxes an enumerator, and answers from the node's IndexHint first, then for the last
         /// entry: removing from the end is the usual way to empty a node and would otherwise
-        /// scan the whole list each time.
+        /// scan the whole list each time. Failing both, it searches outwards from the cursor.
         /// </summary>
         internal Int32 Index(INode? node)
         {
@@ -236,12 +248,32 @@ namespace AngleSharp.Dom
                 return last;
             }
 
-            for (var i = 0; i < last; i++)
+            // Outwards from the cursor, so each slot is still looked at once at most. The cursor
+            // is only a guess (a concurrent reader may have moved it), hence the clamp.
+            var items = _items;
+            var start = _start;
+            var from = Math.Min(Math.Max(_cursor, 0), last);
+
+            for (var distance = 0; distance <= last; distance++)
             {
-                if (Object.ReferenceEquals(_items[_start + i], n))
+                var below = from - distance;
+                var above = from + distance + 1;
+
+                if (below >= 0 && Object.ReferenceEquals(items[start + below], n))
                 {
-                    Remember(n, i);
-                    return i;
+                    Remember(n, below);
+                    _cursor = below;
+                    return below;
+                }
+                else if (above < last && Object.ReferenceEquals(items[start + above], n))
+                {
+                    Remember(n, above);
+                    _cursor = above;
+                    return above;
+                }
+                else if (below < 0 && above >= last)
+                {
+                    break;
                 }
             }
 
