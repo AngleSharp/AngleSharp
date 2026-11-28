@@ -307,13 +307,17 @@ namespace AngleSharp.Dom
         {
             var document = Owner;
 
-            if (referenceElement is not null && document is not null)
-            {
-                var childIndex = referenceElement.Index();
+            // The reference is one of our children, so its index is found once, from the list's
+            // index hint, and shared with the insert below. Asking the parent through
+            // INode.ChildNodes first cost a second scan of every child before the reference on
+            // each call, with or without a live range to tell.
+            var n = _children.Index(referenceElement);
 
+            if (n != -1 && document is not null && document.HasAttachedReferences)
+            {
                 foreach (var m in document.GetAttachedReferences<IPreInsert>())
                 {
-                    m.PreInsert(this, newElement, childIndex);
+                    m.PreInsert(this, newElement, n);
                 }
             }
 
@@ -329,7 +333,6 @@ namespace AngleSharp.Dom
             var owningDocument = OwningDocument;
             var reported = !suppressObservers && owningDocument is not null && owningDocument.HasMutationObservers;
             var addedNodes = reported ? new NodeList() : null;
-            var n = _children.Index(referenceElement!);
 
             if (n == -1)
             {

@@ -1565,6 +1565,12 @@ namespace AngleSharp.Dom
         internal void AttachReference(Object value) => _attachedReferences.Add(new WeakReference(value));
 
         /// <summary>
+        /// Gets if any reference was ever attached, so a mutation can skip asking for them (an
+        /// iterator allocation) in the usual document that has none.
+        /// </summary>
+        internal Boolean HasAttachedReferences => _attachedReferences.Count != 0;
+
+        /// <summary>
         /// Sets the focus to the provided element, transitioning cleanly away from whichever
         /// element (if any) previously held it - firing <c>blur</c> on the outgoing element and
         /// <c>focus</c> on the incoming one, the same way a real browser fires both halves of a
