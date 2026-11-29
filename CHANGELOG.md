@@ -3,6 +3,7 @@
 Released on tbd.
 
 - Improved performance of serializing with the default formatter (reduces 15-55% of the time and 25-85% of the allocations) (#1425) @g4lb
+- Fixed finding a node among its siblings scanning the whole child list past the first 65,535 children, or after any change to the list, which made serializing a long child list quadratic (#1435)
 
 # 1.11.0
 

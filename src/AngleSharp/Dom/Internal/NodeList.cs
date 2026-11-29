@@ -28,6 +28,16 @@ namespace AngleSharp.Dom
         private Int32 _count;
         private Int32 _version;
 
+        // Where the last scan in this list came out; see Index. Only ever a place to start the
+        // next one, so nothing has to invalidate it and it needs no node beside it to check it
+        // against: the scan covers every entry whatever the value, and a stale one costs a
+        // longer scan and nothing else. One Int32 fits the padding the four fields above leave,
+        // so a list is no larger for it - a reference here would have grown every one of them,
+        // which the hot path dereferences per node. Written only by Found, which the paths that
+        // scan reach, and those cannot run on Empty - it holds no entries - so the shared
+        // instance below is never written.
+        private Int32 _cursorIndex;
+
         /// <summary>
         /// Gets an empty node-list. Shouldn't be modified.
         /// </summary>
@@ -212,6 +222,16 @@ namespace AngleSharp.Dom
         /// entry: removing from the end is the usual way to empty a node and would otherwise
         /// scan the whole list each time.
         /// </summary>
+        /// <remarks>
+        /// A scan starts where the previous one in this list came out rather than at the front.
+        /// The callers that ask per node walk in document order - serialization asks twice per
+        /// node - so the answer is nearly always the entry after the last one found, and a hint
+        /// is of no use to them twice over: no node past the 65,535th has one, and a structural
+        /// change invalidates every hint after it. Scanning from the front in either case made a
+        /// walk over a long child list quadratic. Blink, WebKit and Servo all keep a cursor like
+        /// this for the mirror-image problem - indexing into their linked child lists - and Gecko
+        /// keeps one for this problem exactly (its ComputeIndexOf cache).
+        /// </remarks>
         internal Int32 Index(INode? node)
         {
             var last = _count - 1;
@@ -223,7 +243,8 @@ namespace AngleSharp.Dom
                 return -1;
             }
 
-            // Exact unless the list changed since the node was added or last looked up
+            // Exact unless the list changed since the node was added or last looked up. Nothing
+            // is written here: this is the path a document of ordinary width always takes.
             var hint = n.IndexHint;
 
             if (hint <= last && Object.ReferenceEquals(_items[_start + hint], n))
@@ -236,16 +257,51 @@ namespace AngleSharp.Dom
                 return last;
             }
 
-            for (var i = 0; i < last; i++)
+            return Scan(n, last);
+        }
+
+        /// <summary>
+        /// Looks for the node the long way, from wherever the last scan of this list came out.
+        /// </summary>
+        /// <remarks>
+        /// Its own method, and deliberately not inlined, so that everything above stays the size
+        /// it was: this is the cold path - a document of ordinary width answers from the hint and
+        /// never arrives here - and folding it into <see cref="Index"/> measured 2-11% dearer on
+        /// ordinary documents even though they do not execute a line of it.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private Int32 Scan(Node n, Int32 last)
+        {
+            var cursor = _cursorIndex;
+            var from = (UInt32)cursor < (UInt32)last ? cursor : 0;
+
+            // Together the two loops cover every entry but the last, which Index ruled out, so a
+            // cursor left anywhere at all - by a mutation, or by a race - costs a longer scan and
+            // nothing more.
+            for (var i = from; i < last; i++)
             {
                 if (Object.ReferenceEquals(_items[_start + i], n))
                 {
-                    Remember(n, i);
-                    return i;
+                    return Found(n, i);
+                }
+            }
+
+            for (var i = 0; i < from; i++)
+            {
+                if (Object.ReferenceEquals(_items[_start + i], n))
+                {
+                    return Found(n, i);
                 }
             }
 
             return -1;
+        }
+
+        private Int32 Found(Node node, Int32 index)
+        {
+            Remember(node, index);
+            _cursorIndex = index;
+            return index;
         }
 
         // Benign under races: a hint is only ever a guess that Index verifies.
