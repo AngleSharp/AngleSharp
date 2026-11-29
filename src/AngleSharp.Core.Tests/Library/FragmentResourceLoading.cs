@@ -95,6 +95,24 @@ namespace AngleSharp.Core.Tests.Library
             Assert.That(requests, Is.EqualTo(new[] { expected }));
         }
 
+        [TestCase("<iframe src=frame.html></iframe>", "https://example.com/page/frame.html")]
+        [TestCase("<object data=movie.swf></object>", "https://example.com/page/movie.swf")]
+        [TestCase("<embed src=movie.swf>", "https://example.com/page/movie.swf")]
+        public async Task FrameOrObjectOfTemplateContentLoadsOnceInTheDocument(String html, String expected)
+        {
+            // Template contents belong to another document, so the document itself had none of
+            // these until the move adopted them, which must not let it skip looking for them.
+            var (document, requests) = await CreateDocumentAsync();
+            var template = (IHtmlTemplateElement)document.CreateElement("template");
+            template.InnerHtml = "<div><p>" + html + "</p></div>";
+            await Task.Delay(100);
+            Assert.That(requests, Is.Empty);
+
+            document.Body.AppendChild(template.Content);
+            await Task.Delay(100);
+            Assert.That(requests, Is.EqualTo(new[] { expected }));
+        }
+
         [Test]
         public async Task FrameMadeByScriptLoadsOnceAppended()
         {

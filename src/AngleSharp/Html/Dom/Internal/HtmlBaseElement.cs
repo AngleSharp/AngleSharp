@@ -21,6 +21,7 @@ namespace AngleSharp.Html.Dom
         public HtmlBaseElement(Document owner, String? prefix = null)
             : base(owner, TagNames.Base, prefix, NodeFlags.Special | NodeFlags.SelfClosing)
         {
+            owner.HasBaseElements = true;
         }
 
         #endregion
@@ -65,6 +66,12 @@ namespace AngleSharp.Html.Dom
         internal void UpdateUrl(String? url)
         {
             Owner.RefreshBaseUrl(this);
+        }
+
+        protected override void NodeIsAdopted(Document oldDocument)
+        {
+            base.NodeIsAdopted(oldDocument);
+            Owner.HasBaseElements = true;
         }
 
         internal void FreezeBaseUrl()

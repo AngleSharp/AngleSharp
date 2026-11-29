@@ -908,9 +908,25 @@ namespace AngleSharp.Dom
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether this document ever owned a base element. Until it did, no tree
+        /// change can change its base URL, so inserting or removing a subtree skips looking
+        /// through it for one. Only ever set, by the base element when created for or adopted
+        /// into this document.
+        /// </summary>
+        internal Boolean HasBaseElements { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether this document ever owned an element that loads a resource only
+        /// while connected (an iframe, frame, object or embed). Until it did, inserting a subtree
+        /// skips looking through it for one. Only ever set, by such an element when created for
+        /// or adopted into this document.
+        /// </summary>
+        internal Boolean HasConnectedResourceElements { get; set; }
+
         internal void RefreshBaseUrlForTreeChange(Node changedNode)
         {
-            if (ContainsBaseElement(changedNode))
+            if (HasBaseElements && ContainsBaseElement(changedNode))
             {
                 RefreshBaseUrl();
             }

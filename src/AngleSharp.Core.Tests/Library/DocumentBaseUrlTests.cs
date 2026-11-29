@@ -136,6 +136,20 @@ namespace AngleSharp.Core.Tests.Library
         }
 
         [Test]
+        public async Task BaseAdoptedIntoADocumentWithoutOneChangesItsBaseUrl()
+        {
+            // The target never had a base element, which must not let it skip looking for one
+            // in the adopted subtree when it is inserted, nor when it is removed again.
+            var source = await OpenAsync("<div><p><base href='./assets/'></p></div>").ConfigureAwait(false);
+            var target = await OpenAsync("<p>Target</p>").ConfigureAwait(false);
+            var subtree = source.QuerySelector("div");
+            target.Body.AppendChild(subtree);
+            Assert.AreEqual("https://example.test/start/assets/", target.BaseUri);
+            subtree.Remove();
+            Assert.AreEqual("https://example.test/start/page", target.BaseUri);
+        }
+
+        [Test]
         public async Task TemporaryEarlierBaseRefreezesOriginalButLaterChangesDoNot()
         {
             var document = await OpenAsync("<base href='./assets/'>").ConfigureAwait(false);

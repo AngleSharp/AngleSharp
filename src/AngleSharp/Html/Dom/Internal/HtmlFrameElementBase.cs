@@ -27,6 +27,7 @@ namespace AngleSharp.Html.Dom
             : base(owner, name, prefix, flags | NodeFlags.Special)
         {
             _request = new FrameRequestProcessor(owner.Context, this);
+            owner.HasConnectedResourceElements = true;
         }
 
         #endregion
@@ -162,6 +163,12 @@ namespace AngleSharp.Html.Dom
             {
                 UpdateSource();
             }
+        }
+
+        protected override void NodeIsAdopted(Document oldDocument)
+        {
+            base.NodeIsAdopted(oldDocument);
+            Owner.HasConnectedResourceElements = true;
         }
 
         internal void UpdateSource()

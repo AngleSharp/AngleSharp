@@ -1229,7 +1229,7 @@ namespace AngleSharp.Dom
         /// </summary>
         private void NotifyConnected(Node node)
         {
-            if (node is not Element)
+            if (node is not Element || !node.Owner.HasConnectedResourceElements)
             {
                 return;
             }

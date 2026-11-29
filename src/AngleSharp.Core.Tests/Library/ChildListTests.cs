@@ -1,9 +1,11 @@
 namespace AngleSharp.Core.Tests.Library
 {
     using AngleSharp.Dom;
+    using AngleSharp.Html.Parser;
     using NUnit.Framework;
     using System;
     using System.Collections.Generic;
+    using System.Diagnostics;
     using System.Linq;
 
     /// <summary>
@@ -190,6 +192,40 @@ namespace AngleSharp.Core.Tests.Library
 
             AssertSame(expected, body);
             Assert.AreEqual(0, body.Children.Length);
+        }
+
+        [Test]
+        public void UnwrappingDeeplyNestedElementsIsLinear()
+        {
+            // Each insert and removal used to walk the whole moved subtree looking for a <base>
+            // and for frames, objects and embeds, so unwrapping the outermost of n nested
+            // elements first cost a walk over all the levels below it: 40,000 levels took
+            // about a minute before and take milliseconds now. The bound is deliberately
+            // generous to stay clear of a slow machine.
+            const Int32 depth = 40_000;
+            var parser = new HtmlParser(new HtmlParserOptions { MaximumDepth = Int32.MaxValue });
+            var html = "<body>" + String.Concat(Repeat("<span>", depth)) + "x" + String.Concat(Repeat("</span>", depth));
+            var document = parser.ParseDocument(html);
+            var spans = new List<IElement>(depth);
+
+            for (var element = document.Body.FirstElementChild; element is not null; element = element.FirstElementChild)
+            {
+                spans.Add(element);
+            }
+
+            var stopwatch = Stopwatch.StartNew();
+
+            foreach (var span in spans)
+            {
+                span.Replace(span.ChildNodes.ToArray());
+            }
+
+            stopwatch.Stop();
+            Assert.AreEqual(depth, spans.Count);
+            Assert.AreEqual(1, document.Body.ChildNodes.Length);
+            Assert.AreEqual("x", document.Body.TextContent);
+            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)),
+                $"Unwrapping {depth} nested elements took {stopwatch.Elapsed.TotalSeconds:F1}s.");
         }
 
         [Test]
