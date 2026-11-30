@@ -113,6 +113,30 @@ namespace AngleSharp.Core.Tests.Library
             Assert.That(requests, Is.EqualTo(new[] { expected }));
         }
 
+        [TestCase("<iframe src=frame.html></iframe>", "src", "https://example.com/page/frame.html", "https://example.com/page/other.html")]
+        [TestCase("<object data=movie.swf></object>", "data", "https://example.com/page/movie.swf", "https://example.com/page/other.html")]
+        [TestCase("<embed src=movie.swf>", "src", "https://example.com/page/movie.swf", "https://example.com/page/other.html")]
+        public async Task FrameOrObjectChangedWhileRemovedLoadsWhenInsertedAgain(String html, String attribute, String first, String second)
+        {
+            // A source set while the element is out of the document loads nothing until it is
+            // inserted again: removing it must not leave its old ancestors or its own subtree
+            // believing there is nothing to look for when it comes back.
+            var (document, requests) = await CreateDocumentAsync();
+            document.Body.InnerHtml = "<section><div><p>" + html + "</p></div></section><aside></aside>";
+            await Task.Delay(100);
+            Assert.That(requests, Is.EqualTo(new[] { first }));
+
+            var div = document.QuerySelector("div");
+            div.Remove();
+            div.QuerySelector("p").FirstElementChild.SetAttribute(attribute, "other.html");
+            await Task.Delay(100);
+            Assert.That(requests, Is.EqualTo(new[] { first }));
+
+            document.QuerySelector("aside").AppendChild(div);
+            await Task.Delay(100);
+            Assert.That(requests, Is.EqualTo(new[] { first, second }));
+        }
+
         [Test]
         public async Task FrameMadeByScriptLoadsOnceAppended()
         {

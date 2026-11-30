@@ -23,7 +23,7 @@ namespace AngleSharp.Html.Dom
             : base(owner, TagNames.Embed, prefix, NodeFlags.Special | NodeFlags.SelfClosing)
         {
             _request = new ObjectRequestProcessor(owner.Context);
-            owner.HasConnectedResourceElements = true;
+            MarkAsTreeHook();
         }
 
         #endregion
@@ -77,12 +77,6 @@ namespace AngleSharp.Html.Dom
             {
                 UpdateSource(this.GetOwnAttribute(AttributeNames.Src));
             }
-        }
-
-        protected override void NodeIsAdopted(Document oldDocument)
-        {
-            base.NodeIsAdopted(oldDocument);
-            Owner.HasConnectedResourceElements = true;
         }
 
         internal void UpdateSource(String? value)

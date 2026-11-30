@@ -908,25 +908,9 @@ namespace AngleSharp.Dom
             }
         }
 
-        /// <summary>
-        /// Gets or sets whether this document ever owned a base element. Until it did, no tree
-        /// change can change its base URL, so inserting or removing a subtree skips looking
-        /// through it for one. Only ever set, by the base element when created for or adopted
-        /// into this document.
-        /// </summary>
-        internal Boolean HasBaseElements { get; set; }
-
-        /// <summary>
-        /// Gets or sets whether this document ever owned an element that loads a resource only
-        /// while connected (an iframe, frame, object or embed). Until it did, inserting a subtree
-        /// skips looking through it for one. Only ever set, by such an element when created for
-        /// or adopted into this document.
-        /// </summary>
-        internal Boolean HasConnectedResourceElements { get; set; }
-
         internal void RefreshBaseUrlForTreeChange(Node changedNode)
         {
-            if (HasBaseElements && ContainsBaseElement(changedNode))
+            if (changedNode.HasTreeHooks && ContainsBaseElement(changedNode))
             {
                 RefreshBaseUrl();
             }
@@ -934,39 +918,11 @@ namespace AngleSharp.Dom
 
         private static Boolean ContainsBaseElement(Node node)
         {
-            if (node is HtmlBaseElement)
+            foreach (var hook in node.GetTreeHooks())
             {
-                return true;
-            }
-
-            var children = node.ChildNodes;
-
-            if (children.Length == 0)
-            {
-                return false;
-            }
-
-            var nodes = new Stack<Node>();
-
-            for (var i = children.Length - 1; i >= 0; i--)
-            {
-                nodes.Push(children[i]);
-            }
-
-            while (nodes.Count > 0)
-            {
-                var current = nodes.Pop();
-
-                if (current is HtmlBaseElement)
+                if (hook is HtmlBaseElement)
                 {
                     return true;
-                }
-
-                children = current.ChildNodes;
-
-                for (var i = children.Length - 1; i >= 0; i--)
-                {
-                    nodes.Push(children[i]);
                 }
             }
 
