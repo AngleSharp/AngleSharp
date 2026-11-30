@@ -26,9 +26,11 @@ namespace AngleSharp.Dom
 
         /// <summary>
         /// The free region at the front, as in NodeList: removing the attributes in order takes
-        /// the first one each time, which would otherwise shift all the others along.
+        /// the first one each time, which would otherwise shift all the others along. A UInt16
+        /// fits in the padding the other fields leave, so a map is no larger for it; past
+        /// UInt16.MaxValue the remaining attributes are moved back to the front instead.
         /// </summary>
-        private Int32 _start;
+        private UInt16 _start;
 
         /// <summary>
         /// Maps each qualified name to its first attribute, once a name lookup found more than
@@ -447,7 +449,8 @@ namespace AngleSharp.Dom
                     _items = items;
                 }
 
-                _start = start = 0;
+                _start = 0;
+                start = 0;
             }
 
             items[start + count] = attr;
@@ -482,7 +485,22 @@ namespace AngleSharp.Dom
             {
                 Array.Copy(items, start, items, start + 1, position);
                 items[start] = null!;
-                _start = count == 0 ? 0 : start + 1;
+
+                if (count == 0)
+                {
+                    _start = 0;
+                }
+                else if (start < UInt16.MaxValue - 1)
+                {
+                    _start = (UInt16)(start + 1);
+                }
+                else
+                {
+                    // Rare: tens of thousands of front removals. Moves the rest back to the front.
+                    Array.Copy(items, start + 1, items, 0, count);
+                    Array.Clear(items, count, start + 1);
+                    _start = 0;
+                }
             }
             else
             {

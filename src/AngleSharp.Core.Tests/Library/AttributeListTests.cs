@@ -77,6 +77,33 @@ namespace AngleSharp.Core.Tests.Library
         }
 
         [Test]
+        public void RemovingMoreAttributesFromTheFrontThanTheFrontRegionCountsKeepsTheRestInOrder()
+        {
+            // The front region is counted in a UInt16; past it the rest moves back to the front.
+            const Int32 Total = UInt16.MaxValue + 1000;
+            const Int32 Removed = UInt16.MaxValue + 500;
+            var element = CreateElementWithAttributes(Total);
+            var names = element.Attributes.Select(attr => attr.Name).ToList();
+
+            for (var i = 0; i < Removed; i++)
+            {
+                Assert.IsTrue(element.RemoveAttribute(names[i]));
+            }
+
+            var rest = names.Skip(Removed).ToList();
+            Assert.AreEqual(rest, element.Attributes.Select(attr => attr.Name).ToList());
+
+            foreach (var name in rest)
+            {
+                Assert.AreSame(element.Attributes[name], element.Attributes.GetNamedItem(name));
+            }
+
+            element.SetAttribute("b", "1");
+            Assert.AreEqual(rest.Count + 1, element.Attributes.Length);
+            Assert.AreEqual("b", element.Attributes[rest.Count].Name);
+        }
+
+        [Test]
         public void RemovingAttributesInReverseKeepsTheRestInOrder()
         {
             var element = CreateElementWithAttributes(100);
