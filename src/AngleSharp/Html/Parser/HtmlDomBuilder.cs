@@ -30,8 +30,11 @@ namespace AngleSharp.Html.Parser
         private readonly List<IConstructableElement> _openElements;
         private readonly List<OpenDepth> _openDepths;
         // The elements of _openElements again, so that reconstructing the active formatting
-        // elements finds out whether an entry is still open without walking the whole stack
-        private readonly HashSet<IConstructableElement> _openElementSet;
+        // elements finds out whether an entry is still open without walking the whole stack.
+        // It is only created once the stack gets deeper than OpenElementSetThreshold: on a
+        // shorter stack the walk is cheap, and ordinary documents never pay for the set.
+        private HashSet<IConstructableElement>? _openElementSet;
+        private const Int32 OpenElementSetThreshold = 64;
         private readonly List<IConstructableElement> _formattingElements;
         private readonly Stack<HtmlTreeMode> _templateModes;
 
@@ -121,7 +124,6 @@ namespace AngleSharp.Html.Parser
             _document = document;
             _openElements = [];
             _openDepths = [];
-            _openElementSet = [];
             _templateModes = new Stack<HtmlTreeMode>();
             _formattingElements = [];
             _frameset = true;
@@ -301,7 +303,7 @@ namespace AngleSharp.Html.Parser
             _frameset = true;
             _openElements.Clear();
             _openDepths.Clear();
-            _openElementSet.Clear();
+            _openElementSet?.Clear();
             _openParagraphs = 0;
             _exceedsMaximumDepth = false;
             _formattingElements.Clear();
@@ -4623,7 +4625,15 @@ namespace AngleSharp.Html.Parser
 
         private void RememberOpenElement(IConstructableElement element)
         {
-            _openElementSet.Add(element);
+            if (_openElementSet is not null)
+            {
+                _openElementSet.Add(element);
+            }
+            else if (_openElements.Count > OpenElementSetThreshold)
+            {
+                // The element was already added to _openElements, so it is part of the set
+                _openElementSet = [.. _openElements];
+            }
 
             if (element.LocalName.Is(TagNames.P))
             {
@@ -4631,9 +4641,12 @@ namespace AngleSharp.Html.Parser
             }
         }
 
+        private Boolean IsOpenElement(IConstructableElement element) =>
+            _openElementSet?.Contains(element) ?? _openElements.Contains(element);
+
         private void ForgetOpenElement(IConstructableElement element)
         {
-            _openElementSet.Remove(element);
+            _openElementSet?.Remove(element);
 
             if (element.LocalName.Is(TagNames.P))
             {
@@ -4852,7 +4865,7 @@ namespace AngleSharp.Html.Parser
             var index = _formattingElements.Count - 1;
             var entry = _formattingElements[index];
 
-            if (entry is null || _openElementSet.Contains(entry))
+            if (entry is null || IsOpenElement(entry))
             {
                 return;
             }
@@ -4861,7 +4874,7 @@ namespace AngleSharp.Html.Parser
             {
                 entry = _formattingElements[--index];
 
-                if (entry is null || _openElementSet.Contains(entry))
+                if (entry is null || IsOpenElement(entry))
                 {
                     index++;
                     break;

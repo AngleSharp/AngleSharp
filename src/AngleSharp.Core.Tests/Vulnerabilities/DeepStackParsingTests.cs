@@ -74,6 +74,21 @@ public class DeepStackParsingTests
         Assert.AreEqual(expected, document.Body.InnerHtml);
     }
 
+    [Test]
+    public void FormattingIsReconstructedTheSameAtAnyDepth(
+        [Values(0, 60, 63, 64, 65, 66, 200)] Int32 depth,
+        [Values("<b><i>x</b>y<p>z", "<b>1<p>2</b>3</p>4", "<a><b><p>x</a>y</b>z", "<i>1<table><tr><td>2</i>3</td></tr></table>4")] String fragment)
+    {
+        // The set of open elements is only created once the stack gets deep, so the same
+        // markup is parsed below, at and above that point, also while the adoption agency
+        // and the reconstruction of the active formatting elements change the stack.
+        var expected = fragment.ToHtmlDocument().Body.InnerHtml;
+        var document = (String.Concat(Enumerable.Repeat("<div>", depth)) + fragment).ToHtmlDocument();
+        var container = depth == 0 ? document.Body : document.QuerySelectorAll("div").Last();
+
+        Assert.AreEqual(expected, container.InnerHtml);
+    }
+
     private static (IDocument Document, TimeSpan Elapsed) Parse(String source)
     {
         var stopwatch = Stopwatch.StartNew();
