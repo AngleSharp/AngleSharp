@@ -224,5 +224,84 @@
             element.RemoveAttribute(element.Attributes[0].Name);
             Assert.AreEqual(0, element.Attributes.Length);
         }
+
+        [Test]
+        public void RemovingAttributesFromTheFrontKeepsTheRemainingOrder()
+        {
+            var document = "<div></div>".ToHtmlDocument();
+            var element = document.QuerySelector("div");
+
+            for (var i = 0; i < 100; i++)
+            {
+                element.SetAttribute($"a{i}", i.ToString());
+            }
+
+            for (var i = 0; i < 100; i++)
+            {
+                element.RemoveAttribute($"a{i}");
+
+                Assert.AreEqual(99 - i, element.Attributes.Length);
+
+                if (i < 99)
+                {
+                    Assert.AreEqual($"a{i + 1}", element.Attributes[0].Name);
+                }
+            }
+
+            Assert.AreEqual(0, element.Attributes.Length);
+        }
+
+        [Test]
+        public void RemovingAttributesFromTheBackKeepsTheRemainingOrder()
+        {
+            var document = "<div></div>".ToHtmlDocument();
+            var element = document.QuerySelector("div");
+
+            for (var i = 0; i < 100; i++)
+            {
+                element.SetAttribute($"a{i}", i.ToString());
+            }
+
+            for (var i = 99; i >= 0; i--)
+            {
+                element.RemoveAttribute($"a{i}");
+
+                Assert.AreEqual(i, element.Attributes.Length);
+
+                if (i > 0)
+                {
+                    Assert.AreEqual("a0", element.Attributes[0].Name);
+                }
+            }
+
+            Assert.AreEqual(0, element.Attributes.Length);
+        }
+
+        [Test]
+        public void RemovingFromTheFrontAndAddingAgainKeepsTheAttributeOrder()
+        {
+            var document = "<div></div>".ToHtmlDocument();
+            var element = document.QuerySelector("div");
+
+            for (var i = 0; i < 40; i++)
+            {
+                element.SetAttribute($"a{i}", i.ToString());
+            }
+
+            element.RemoveAttribute("a0");
+            element.SetAttribute("z0", "z");
+
+            Assert.AreEqual(40, element.Attributes.Length);
+            Assert.AreEqual("a1", element.Attributes[0].Name);
+            Assert.AreEqual("z0", element.Attributes[element.Attributes.Length - 1].Name);
+
+            for (var i = 1; i < 40; i++)
+            {
+                element.RemoveAttribute($"a{i}");
+            }
+
+            Assert.AreEqual(1, element.Attributes.Length);
+            Assert.AreEqual("z0", element.Attributes[0].Name);
+        }
     }
 }
