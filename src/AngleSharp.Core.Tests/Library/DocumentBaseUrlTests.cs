@@ -136,6 +136,39 @@ namespace AngleSharp.Core.Tests.Library
         }
 
         [Test]
+        public async Task BaseAdoptedIntoADocumentWithoutOneChangesItsBaseUrl()
+        {
+            // The target never had a base element, which must not let it skip looking for one
+            // in the adopted subtree when it is inserted, nor when it is removed again.
+            var source = await OpenAsync("<div><p><base href='./assets/'></p></div>").ConfigureAwait(false);
+            var target = await OpenAsync("<p>Target</p>").ConfigureAwait(false);
+            var subtree = source.QuerySelector("div");
+            target.Body.AppendChild(subtree);
+            Assert.AreEqual("https://example.test/start/assets/", target.BaseUri);
+            subtree.Remove();
+            Assert.AreEqual("https://example.test/start/page", target.BaseUri);
+            target.Body.AppendChild(subtree);
+            Assert.AreEqual("https://example.test/start/assets/", target.BaseUri);
+        }
+
+        [Test]
+        public async Task BaseRemovedFromItsParentStopsCountingThere()
+        {
+            // Once the base leaves the section, moving the section around must not change the base
+            // URL, and moving the base itself must.
+            var document = await OpenAsync("<section><p><base href='./assets/'></p></section><div></div>").ConfigureAwait(false);
+            var section = document.QuerySelector("section");
+            var paragraph = document.QuerySelector("p");
+            Assert.AreEqual("https://example.test/start/assets/", document.BaseUri);
+            paragraph.Remove();
+            Assert.AreEqual("https://example.test/start/page", document.BaseUri);
+            document.QuerySelector("div").AppendChild(section);
+            Assert.AreEqual("https://example.test/start/page", document.BaseUri);
+            section.AppendChild(paragraph);
+            Assert.AreEqual("https://example.test/start/assets/", document.BaseUri);
+        }
+
+        [Test]
         public async Task TemporaryEarlierBaseRefreezesOriginalButLaterChangesDoNot()
         {
             var document = await OpenAsync("<base href='./assets/'>").ConfigureAwait(false);

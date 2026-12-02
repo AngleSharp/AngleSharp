@@ -910,7 +910,7 @@ namespace AngleSharp.Dom
 
         internal void RefreshBaseUrlForTreeChange(Node changedNode)
         {
-            if (ContainsBaseElement(changedNode))
+            if (changedNode.HasTreeHooks && ContainsBaseElement(changedNode))
             {
                 RefreshBaseUrl();
             }
@@ -918,39 +918,11 @@ namespace AngleSharp.Dom
 
         private static Boolean ContainsBaseElement(Node node)
         {
-            if (node is HtmlBaseElement)
+            foreach (var hook in node.GetTreeHooks())
             {
-                return true;
-            }
-
-            var children = node.ChildNodes;
-
-            if (children.Length == 0)
-            {
-                return false;
-            }
-
-            var nodes = new Stack<Node>();
-
-            for (var i = children.Length - 1; i >= 0; i--)
-            {
-                nodes.Push(children[i]);
-            }
-
-            while (nodes.Count > 0)
-            {
-                var current = nodes.Pop();
-
-                if (current is HtmlBaseElement)
+                if (hook is HtmlBaseElement)
                 {
                     return true;
-                }
-
-                children = current.ChildNodes;
-
-                for (var i = children.Length - 1; i >= 0; i--)
-                {
-                    nodes.Push(children[i]);
                 }
             }
 

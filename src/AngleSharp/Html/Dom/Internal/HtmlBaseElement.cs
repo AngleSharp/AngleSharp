@@ -21,6 +21,7 @@ namespace AngleSharp.Html.Dom
         public HtmlBaseElement(Document owner, String? prefix = null)
             : base(owner, TagNames.Base, prefix, NodeFlags.Special | NodeFlags.SelfClosing)
         {
+            MarkAsTreeHook();
         }
 
         #endregion

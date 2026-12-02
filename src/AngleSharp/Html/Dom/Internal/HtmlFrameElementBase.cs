@@ -27,6 +27,7 @@ namespace AngleSharp.Html.Dom
             : base(owner, name, prefix, flags | NodeFlags.Special)
         {
             _request = new FrameRequestProcessor(owner.Context, this);
+            MarkAsTreeHook();
         }
 
         #endregion

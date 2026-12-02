@@ -29,6 +29,16 @@ namespace AngleSharp.Dom
         // the type and flags leave, so a node is no larger for it.
         internal UInt16 IndexHint;
 
+        // How many nodes of this subtree, this node included, have tree change steps of their
+        // own (a base element, or an element that loads a resource only while connected), capped
+        // at MaximumTreeHookCount. InsertNode, AddNode and RemoveNode keep it equal to
+        // min(true count, cap) for every node, so zero always means none: the walks of an inserted
+        // or removed subtree skip it then, and otherwise descend only into children that hold one.
+        // A byte takes the last padding byte the fields above leave, so a node is no larger for it.
+        private Byte _treeHookCount;
+
+        private const Byte MaximumTreeHookCount = Byte.MaxValue;
+
         // See CloneChildren; real documents rarely nest deeper than 40 levels
         private const Int32 MaximumCloneRecursion = 64;
 
@@ -595,6 +605,11 @@ namespace AngleSharp.Dom
         {
             node.Parent = this;
             _children.Insert(index, node);
+
+            if (node._treeHookCount != 0)
+            {
+                AddTreeHooks(node._treeHookCount);
+            }
         }
 
         /// <inheritdoc />
@@ -602,6 +617,11 @@ namespace AngleSharp.Dom
         {
             node.Parent = this;
             _children.Add(node);
+
+            if (node._treeHookCount != 0)
+            {
+                AddTreeHooks(node._treeHookCount);
+            }
         }
 
         /// <inheritdoc />
@@ -609,6 +629,105 @@ namespace AngleSharp.Dom
         {
             node.Parent = null;
             _children.RemoveAt(index);
+
+            if (node._treeHookCount != 0)
+            {
+                RemoveTreeHooks(node._treeHookCount);
+            }
+        }
+
+        /// <summary>
+        /// Marks this node as having tree change steps of its own. Called by the constructors of
+        /// the elements that have them, before the node can have a parent or children.
+        /// </summary>
+        internal void MarkAsTreeHook() => _treeHookCount = 1;
+
+        /// <summary>
+        /// Gets whether this node or one of its descendants has tree change steps of its own
+        /// (a base element, or an element that loads a resource only while connected).
+        /// </summary>
+        internal Boolean HasTreeHooks => _treeHookCount != 0;
+
+        /// <summary>
+        /// Gets the nodes of this subtree, this node included and in tree order, that have tree
+        /// change steps of their own. Children whose subtree holds none are not visited.
+        /// </summary>
+        internal IEnumerable<Node> GetTreeHooks()
+        {
+            if (_treeHookCount == 0)
+            {
+                yield break;
+            }
+
+            var nodes = new Stack<Node>();
+            nodes.Push(this);
+
+            while (nodes.Count > 0)
+            {
+                var current = nodes.Pop();
+
+                if (IsTreeHook(current))
+                {
+                    yield return current;
+                }
+
+                var children = current._children;
+
+                for (var i = children.Length - 1; i >= 0; i--)
+                {
+                    var child = children[i];
+
+                    if (child._treeHookCount != 0)
+                    {
+                        nodes.Push(child);
+                    }
+                }
+            }
+        }
+
+        private static Boolean IsTreeHook(Node node) =>
+            node is IConnectedResourceElement or Html.Dom.HtmlBaseElement;
+
+        // A capped count has lost its exact value, but adding to it can only keep it capped.
+        private void AddTreeHooks(Byte count)
+        {
+            for (var node = this; node is not null; node = node._parent)
+            {
+                var sum = node._treeHookCount + count;
+                node._treeHookCount = sum < MaximumTreeHookCount ? (Byte)sum : MaximumTreeHookCount;
+            }
+        }
+
+        // Subtracting from a capped count would not be exact, so a capped ancestor is recounted
+        // from its own share and its children, which are already up to date: the walk goes up
+        // from the parent the removed node left. A removed node holding a capped count leaves
+        // only capped ancestors, as each of them contained it, so this covers that case too.
+        private void RemoveTreeHooks(Byte count)
+        {
+            for (var node = this; node is not null; node = node._parent)
+            {
+                if (node._treeHookCount != MaximumTreeHookCount)
+                {
+                    node._treeHookCount -= count;
+                }
+                else
+                {
+                    node._treeHookCount = node.CountTreeHooks();
+                }
+            }
+        }
+
+        private Byte CountTreeHooks()
+        {
+            var sum = IsTreeHook(this) ? 1 : 0;
+            var children = _children;
+
+            for (var i = 0; i < children.Length && sum < MaximumTreeHookCount; i++)
+            {
+                sum += children[i]._treeHookCount;
+            }
+
+            return sum < MaximumTreeHookCount ? (Byte)sum : MaximumTreeHookCount;
         }
 
         /// <inheritdoc />
@@ -1229,16 +1348,16 @@ namespace AngleSharp.Dom
         /// </summary>
         private void NotifyConnected(Node node)
         {
-            if (node is not Element)
+            if (node is not Element || !node.HasTreeHooks)
             {
                 return;
             }
 
             var isConnected = default(Boolean?);
 
-            foreach (var element in node.DescendantsAndSelf<Element>())
+            foreach (var hook in node.GetTreeHooks())
             {
-                if (element is IConnectedResourceElement resource && (isConnected ??= element.IsInLoadingTree()))
+                if (hook is IConnectedResourceElement resource && (isConnected ??= ((Element)hook).IsInLoadingTree()))
                 {
                     resource.OnConnected();
                 }
