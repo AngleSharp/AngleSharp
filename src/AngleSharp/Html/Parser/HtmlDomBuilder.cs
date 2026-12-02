@@ -49,6 +49,7 @@ namespace AngleSharp.Html.Parser
 
         private Int32 _maximumDepth;
         private Boolean _exceedsMaximumDepth;
+        private Int32 _reconstructionBudget = Int32.MaxValue;
 
         private Boolean _foster;
         private Boolean _frameset;
@@ -458,6 +459,9 @@ namespace AngleSharp.Html.Parser
             _tokenizer.DisableElementPositionTracking = options.DisableElementPositionTracking;
             _tokenizer.OnToken = options.OnToken;
             _maximumDepth = options.MaximumDepth;
+            _reconstructionBudget = options.MaximumReconstructedElementsPerDocument > 0
+                ? options.MaximumReconstructedElementsPerDocument
+                : Int32.MaxValue;
             _options = options;
         }
 
@@ -4857,12 +4861,14 @@ namespace AngleSharp.Html.Parser
         /// </summary>
         private void ReconstructFormatting()
         {
-            if (_formattingElements.Count == 0)
+            var count = _formattingElements.Count;
+
+            if (count == 0)
             {
                 return;
             }
 
-            var index = _formattingElements.Count - 1;
+            var index = count - 1;
             var entry = _formattingElements[index];
 
             if (entry is null || IsOpenElement(entry))
@@ -4879,6 +4885,37 @@ namespace AngleSharp.Html.Parser
                     index++;
                     break;
                 }
+            }
+
+            var run = count - index;
+            var allowed = run;
+
+            if (_options.MaximumReconstructedElements > 0)
+            {
+                allowed = Math.Min(allowed, _options.MaximumReconstructedElements);
+            }
+
+            if (_reconstructionBudget != Int32.MaxValue)
+            {
+                allowed = Math.Min(allowed, _reconstructionBudget);
+            }
+
+            if (allowed < run)
+            {
+                // Drop the oldest entries instead of reopening them; they no longer carry
+                // their formatting into the rest of the document, which is the price of
+                // keeping a pathological document from growing quadratically.
+                _formattingElements.RemoveRange(index, run - allowed);
+
+                if (allowed == 0)
+                {
+                    return;
+                }
+            }
+
+            if (_reconstructionBudget != Int32.MaxValue)
+            {
+                _reconstructionBudget -= allowed;
             }
 
             for (; index < _formattingElements.Count; index++)

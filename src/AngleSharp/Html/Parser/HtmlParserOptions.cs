@@ -154,5 +154,24 @@ namespace AngleSharp.Html.Parser
             readonly get => _maximumDepth > 0 ? _maximumDepth : DefaultMaximumDepth;
             set => _maximumDepth = value;
         }
+
+        /// <summary>
+        /// Gets or sets the maximum number of active formatting elements a single
+        /// reconstruction may reopen. Zero or a negative value means no limit.
+        /// </summary>
+        /// <remarks>
+        /// The HTML standard reconstructs every entry after the last open one, so a
+        /// document that closes and reopens formatting elements with different attributes
+        /// can grow quadratically. A limit keeps the work bounded, at the cost of not
+        /// carrying the oldest formatting into later content. The default is no limit,
+        /// which preserves the standard behavior.
+        /// </remarks>
+        public Int32 MaximumReconstructedElements { get; set; }
+
+        /// <summary>
+        /// Gets or sets the maximum number of active formatting elements the parser may
+        /// reopen over the whole document. Zero or a negative value means no limit.
+        /// </summary>
+        public Int32 MaximumReconstructedElementsPerDocument { get; set; }
     }
 }
