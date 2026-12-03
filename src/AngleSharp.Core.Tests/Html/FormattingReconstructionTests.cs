@@ -37,6 +37,18 @@ namespace AngleSharp.Core.Tests.Html
         }
 
         [Test]
+        public void DefaultLimitBoundsPathologicalDocuments()
+        {
+            Assert.AreEqual(228, CountFonts(100, new HtmlParserOptions()));
+        }
+
+        [Test]
+        public void DefaultDocumentLimitBoundsLongDocuments()
+        {
+            Assert.AreEqual(428, CountFonts(300, new HtmlParserOptions()));
+        }
+
+        [Test]
         public void MaximumReconstructedElementsLimitsEachReconstruction()
         {
             Assert.AreEqual(74, CountFonts(20, new HtmlParserOptions
@@ -56,9 +68,9 @@ namespace AngleSharp.Core.Tests.Html
         }
 
         [Test]
-        public void ZeroLimitsDoNotChangeTheDefault()
+        public void ZeroLimitsDisableTheDefaults()
         {
-            Assert.AreEqual(55, CountFonts(10, new HtmlParserOptions
+            Assert.AreEqual(5050, CountFonts(100, new HtmlParserOptions
             {
                 MaximumReconstructedElements = 0,
                 MaximumReconstructedElementsPerDocument = 0,
