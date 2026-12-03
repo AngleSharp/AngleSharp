@@ -255,26 +255,4 @@ Nothing of the document is dropped, but for such documents the tree deviates fro
 
 Setting `MaximumDepth` to zero or a negative value restores the default. Setting it to `Int32.MaxValue` lifts the limit and gives the tree exactly as specified, which is only safe for trusted input. The limit applies to parsing only: trees built or changed through the DOM API afterwards are not limited.
 
-## `MaximumReconstructedElements`
-
-The HTML standard reconstructs the active formatting elements before each text run and formatting start tag. A document that closes and reopens formatting elements with different attributes keeps adding entries to that list, and each paragraph reopens all of them, so the number of elements can grow quadratically. The parser reopens at most `MaximumReconstructedElements` entries in one reconstruction; the default is `HtmlParserOptions.DefaultMaximumReconstructedElements` (64).
-
-When the limit is reached, the oldest entries are removed from the active formatting list instead of being reopened. Their formatting is not carried into later content, as if their end tag had been seen. The rest of the document still parses; this only affects formatting inheritance for pathological inputs. Set the option to zero or a negative value to disable the limit and get the literal standard behavior.
-
-```cs
-var parser = new HtmlParser(new HtmlParserOptions
-{
-    MaximumReconstructedElements = 32
-});
-```
-
-## `MaximumReconstructedElementsPerDocument`
-
-`MaximumReconstructedElementsPerDocument` bounds the total number of formatting elements reopened over the whole document. The default is `HtmlParserOptions.DefaultMaximumReconstructedElementsPerDocument` (128). This is a safety net for untrusted input: a document that legitimately needs more than 128 reconstructions will stop carrying the oldest formatting after the cap. Raise the value, or set it to zero or a negative value, to preserve the standard behavior for such documents.
-
-```cs
-var parser = new HtmlParser(new HtmlParserOptions
-{
-    MaximumReconstructedElementsPerDocument = 4096
-});
-```
+The same limit applies to the list of active formatting elements. The HTML standard reconstructs every entry after the last open one before each text run and formatting start tag, so a document that closes and reopens formatting elements with different attributes keeps adding entries while the tree is already at the limit. Each paragraph then reopens one more element than the previous one, and the element count grows quadratically. To keep that list bounded, the parser drops its oldest entries when it reaches `MaximumDepth`, as if their end tag had been seen. Their formatting is not carried into later content; the rest of the document still parses. Documents that stay within the limit are not affected, and setting `MaximumDepth` to `Int32.MaxValue` lifts this bound as well.

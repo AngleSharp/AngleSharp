@@ -49,7 +49,6 @@ namespace AngleSharp.Html.Parser
 
         private Int32 _maximumDepth;
         private Boolean _exceedsMaximumDepth;
-        private Int32 _reconstructionBudget = Int32.MaxValue;
 
         private Boolean _foster;
         private Boolean _frameset;
@@ -459,9 +458,6 @@ namespace AngleSharp.Html.Parser
             _tokenizer.DisableElementPositionTracking = options.DisableElementPositionTracking;
             _tokenizer.OnToken = options.OnToken;
             _maximumDepth = options.MaximumDepth;
-            _reconstructionBudget = options.MaximumReconstructedElementsPerDocument > 0
-                ? options.MaximumReconstructedElementsPerDocument
-                : Int32.MaxValue;
             _options = options;
         }
 
@@ -1126,7 +1122,7 @@ namespace AngleSharp.Html.Parser
                 ReconstructFormatting();
                 var element = _elementFactory.Create(_document, TagNames.A);
                 AddElement(element, ref tag);
-                _formattingElements.AddFormatting(element);
+                PushFormattingElement(element);
             }
             else if (tagName.Is(TagNames.Span))
             {
@@ -1153,7 +1149,7 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllSemanticFormatting.Contains(tagName))
             {
                 ReconstructFormatting();
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (tagName.Is(TagNames.Script))
             {
@@ -1216,7 +1212,7 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllClassicFormatting.Contains(tagName))
             {
                 ReconstructFormatting();
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (TagNames.AllHead.Contains(tagName))
             {
@@ -1348,7 +1344,7 @@ namespace AngleSharp.Html.Parser
                     ReconstructFormatting();
                 }
 
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (tagName.Is(TagNames.Xmp))
             {
@@ -4857,6 +4853,48 @@ namespace AngleSharp.Html.Parser
         #region Formatting
 
         /// <summary>
+        /// Pushes an element onto the list of active formatting elements, which is bounded by
+        /// the same depth limit as the tree. Without the bound the list keeps growing while the
+        /// tree is already at the limit, and every reconstruction reopens one more element than
+        /// the previous one - the quadratic case from #1428.
+        /// </summary>
+        /// <param name="element">The element to push.</param>
+        private void PushFormattingElement(IConstructableElement element)
+        {
+            _formattingElements.AddFormatting(element);
+
+            if (_formattingElements.Count <= _maximumDepth)
+            {
+                return;
+            }
+
+            var count = 0;
+
+            for (var i = 0; i < _formattingElements.Count; i++)
+            {
+                if (_formattingElements[i] is not null)
+                {
+                    count++;
+                }
+            }
+
+            while (count > _maximumDepth)
+            {
+                var index = _formattingElements.FindIndex(entry => entry is not null);
+
+                if (index < 0)
+                {
+                    break;
+                }
+
+                // The oldest entries no longer carry their formatting into later content,
+                // as if their end tag had been seen.
+                _formattingElements.RemoveAt(index);
+                count--;
+            }
+        }
+
+        /// <summary>
         /// Reconstruct the list of active formatting elements, if any.
         /// </summary>
         private void ReconstructFormatting()
@@ -4885,37 +4923,6 @@ namespace AngleSharp.Html.Parser
                     index++;
                     break;
                 }
-            }
-
-            var run = count - index;
-            var allowed = run;
-
-            if (_options.MaximumReconstructedElements > 0)
-            {
-                allowed = Math.Min(allowed, _options.MaximumReconstructedElements);
-            }
-
-            if (_reconstructionBudget != Int32.MaxValue)
-            {
-                allowed = Math.Min(allowed, _reconstructionBudget);
-            }
-
-            if (allowed < run)
-            {
-                // Drop the oldest entries instead of reopening them; they no longer carry
-                // their formatting into the rest of the document, which is the price of
-                // keeping a pathological document from growing quadratically.
-                _formattingElements.RemoveRange(index, run - allowed);
-
-                if (allowed == 0)
-                {
-                    return;
-                }
-            }
-
-            if (_reconstructionBudget != Int32.MaxValue)
-            {
-                _reconstructionBudget -= allowed;
             }
 
             for (; index < _formattingElements.Count; index++)

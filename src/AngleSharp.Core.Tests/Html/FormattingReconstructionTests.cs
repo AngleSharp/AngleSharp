@@ -6,7 +6,7 @@ namespace AngleSharp.Core.Tests.Html
     using System.Text;
 
     /// <summary>
-    /// Tests for limiting how many active formatting elements a reconstruction may reopen,
+    /// Tests for bounding the active formatting elements by the parser's maximum depth,
     /// the quadratic case from #1428.
     /// </summary>
     [TestFixture]
@@ -37,43 +37,32 @@ namespace AngleSharp.Core.Tests.Html
         }
 
         [Test]
-        public void DefaultLimitBoundsPathologicalDocuments()
+        public void DefaultDepthLeavesDocumentsBelowTheLimitUnchanged()
         {
-            Assert.AreEqual(228, CountFonts(100, new HtmlParserOptions()));
+            Assert.AreEqual(5050, CountFonts(100, new HtmlParserOptions()));
         }
 
         [Test]
-        public void DefaultDocumentLimitBoundsLongDocuments()
+        public void MaximumDepthBoundsTheFormattingElements()
         {
-            Assert.AreEqual(428, CountFonts(300, new HtmlParserOptions()));
-        }
-
-        [Test]
-        public void MaximumReconstructedElementsLimitsEachReconstruction()
-        {
-            Assert.AreEqual(74, CountFonts(20, new HtmlParserOptions
+            Assert.AreEqual(490, CountFonts(100, new HtmlParserOptions
             {
-                MaximumReconstructedElements = 3,
+                MaximumDepth = 4,
             }));
         }
 
         [Test]
-        public void MaximumReconstructedElementsPerDocumentLimitsTheTotal()
+        public void DefaultDepthBoundsPathologicalDocuments()
         {
-            Assert.AreEqual(30, CountFonts(20, new HtmlParserOptions
-            {
-                MaximumReconstructedElements = 3,
-                MaximumReconstructedElementsPerDocument = 10,
-            }));
+            Assert.AreEqual(381672, CountFonts(1000, new HtmlParserOptions()));
         }
 
         [Test]
-        public void ZeroLimitsDisableTheDefaults()
+        public void LiftingMaximumDepthRestoresEveryFormattingElement()
         {
             Assert.AreEqual(5050, CountFonts(100, new HtmlParserOptions
             {
-                MaximumReconstructedElements = 0,
-                MaximumReconstructedElementsPerDocument = 0,
+                MaximumDepth = int.MaxValue,
             }));
         }
     }

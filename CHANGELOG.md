@@ -7,7 +7,7 @@ Released on tbd.
 - Improved performance of parsing documents that keep many elements open, e.g., thousands of unclosed `div` or nested formatting elements, which took time in proportion to the tokens times the open elements (#1427)
 - Improved performance of inserting and removing a subtree without a `base`, `iframe`, `frame`, `object` or `embed` element, which no longer walks the whole subtree, e.g., unwrapping nested elements was quadratic (#1431)
 - Improved performance of removing many attributes of an element one at a time, which was quadratic (#1432)
-- Added `HtmlParserOptions.MaximumReconstructedElements` and `MaximumReconstructedElementsPerDocument` (defaults: 64 and 128) to bound the quadratic element growth of documents that keep reopening formatting elements (#1428)
+- The HTML parser now also applies `HtmlParserOptions.MaximumDepth` to the list of active formatting elements, so documents that keep reopening formatting elements no longer grow quadratically (#1428)
 - Fixed XLink attributes in foreign content losing their `xlink:` prefix and replacing a plain attribute of the same local name (#1434)
 - Fixed `setAttributeNS` and `setNamedItem` matching by qualified name instead of by namespace and local name
 

@@ -15,21 +15,7 @@ namespace AngleSharp.Html.Parser
         /// </summary>
         public static readonly Int32 DefaultMaximumDepth = 512;
 
-        /// <summary>
-        /// The number of formatting elements a single reconstruction may reopen when
-        /// <see cref="MaximumReconstructedElements"/> is not set.
-        /// </summary>
-        public static readonly Int32 DefaultMaximumReconstructedElements = 64;
-
-        /// <summary>
-        /// The number of formatting elements reconstruction may reopen in one document
-        /// when <see cref="MaximumReconstructedElementsPerDocument"/> is not set.
-        /// </summary>
-        public static readonly Int32 DefaultMaximumReconstructedElementsPerDocument = 128;
-
         private Int32 _maximumDepth;
-        private Int32? _maximumReconstructedElements;
-        private Int32? _maximumReconstructedElementsPerDocument;
 
         /// <summary>
         /// Gets or sets if the document is embedded.
@@ -162,48 +148,14 @@ namespace AngleSharp.Html.Parser
         /// instead of as its children, as browsers do. Nothing of the document is dropped, but
         /// for such documents the tree deviates from the specification, and text that follows
         /// a closed sibling stays in its own element, so it can come out of source order.
+        /// The same limit bounds the list of active formatting elements, which would otherwise
+        /// keep growing while the tree is already at the limit: the oldest entries are dropped
+        /// instead of being reopened, so their formatting is not carried into later content.
         /// </remarks>
         public Int32 MaximumDepth
         {
             readonly get => _maximumDepth > 0 ? _maximumDepth : DefaultMaximumDepth;
             set => _maximumDepth = value;
-        }
-
-        /// <summary>
-        /// Gets or sets the maximum number of active formatting elements a single
-        /// reconstruction may reopen. Defaults to
-        /// <see cref="DefaultMaximumReconstructedElements"/>; zero or a negative value
-        /// means no limit.
-        /// </summary>
-        /// <remarks>
-        /// The HTML standard reconstructs every entry after the last open one, so a
-        /// document that closes and reopens formatting elements with different attributes
-        /// can grow quadratically. A limit keeps the work bounded, at the cost of not
-        /// carrying the oldest formatting into later content. The default is chosen to
-        /// be high enough for normal documents while keeping the element count linear.
-        /// </remarks>
-        public Int32 MaximumReconstructedElements
-        {
-            readonly get => _maximumReconstructedElements ?? DefaultMaximumReconstructedElements;
-            set => _maximumReconstructedElements = value;
-        }
-
-        /// <summary>
-        /// Gets or sets the maximum number of active formatting elements the parser may
-        /// reopen over the whole document. Defaults to
-        /// <see cref="DefaultMaximumReconstructedElementsPerDocument"/>; zero or a
-        /// negative value means no limit.
-        /// </summary>
-        /// <remarks>
-        /// A per-document cap truncates formatting in very long documents, so the default
-        /// is a safety net for untrusted input rather than an exact reproduction of the
-        /// standard. Raise it or set it to zero when formatting must be preserved for
-        /// documents with a very large number of reconstructions.
-        /// </remarks>
-        public Int32 MaximumReconstructedElementsPerDocument
-        {
-            readonly get => _maximumReconstructedElementsPerDocument ?? DefaultMaximumReconstructedElementsPerDocument;
-            set => _maximumReconstructedElementsPerDocument = value;
         }
     }
 }
