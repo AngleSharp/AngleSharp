@@ -1122,7 +1122,7 @@ namespace AngleSharp.Html.Parser
                 ReconstructFormatting();
                 var element = _elementFactory.Create(_document, TagNames.A);
                 AddElement(element, ref tag);
-                _formattingElements.AddFormatting(element);
+                PushFormattingElement(element);
             }
             else if (tagName.Is(TagNames.Span))
             {
@@ -1149,7 +1149,7 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllSemanticFormatting.Contains(tagName))
             {
                 ReconstructFormatting();
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (tagName.Is(TagNames.Script))
             {
@@ -1212,7 +1212,7 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllClassicFormatting.Contains(tagName))
             {
                 ReconstructFormatting();
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (TagNames.AllHead.Contains(tagName))
             {
@@ -1344,7 +1344,7 @@ namespace AngleSharp.Html.Parser
                     ReconstructFormatting();
                 }
 
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (tagName.Is(TagNames.Xmp))
             {
@@ -4853,16 +4853,60 @@ namespace AngleSharp.Html.Parser
         #region Formatting
 
         /// <summary>
-        /// Reconstruct the list of active formatting elements, if any.
+        /// Pushes an element onto the list of active formatting elements, which is bounded by
+        /// the same depth limit as the tree. Without the bound the list keeps growing while the
+        /// tree is already at the limit, and every reconstruction reopens one more element than
+        /// the previous one - the quadratic case from #1428.
         /// </summary>
-        private void ReconstructFormatting()
+        /// <param name="element">The element to push.</param>
+        private void PushFormattingElement(IConstructableElement element)
         {
-            if (_formattingElements.Count == 0)
+            _formattingElements.AddFormatting(element);
+
+            if (_formattingElements.Count <= _maximumDepth)
             {
                 return;
             }
 
-            var index = _formattingElements.Count - 1;
+            var count = 0;
+
+            for (var i = 0; i < _formattingElements.Count; i++)
+            {
+                if (_formattingElements[i] is not null)
+                {
+                    count++;
+                }
+            }
+
+            while (count > _maximumDepth)
+            {
+                var index = _formattingElements.FindIndex(entry => entry is not null);
+
+                if (index < 0)
+                {
+                    break;
+                }
+
+                // The oldest entries no longer carry their formatting into later content,
+                // as if their end tag had been seen.
+                _formattingElements.RemoveAt(index);
+                count--;
+            }
+        }
+
+        /// <summary>
+        /// Reconstruct the list of active formatting elements, if any.
+        /// </summary>
+        private void ReconstructFormatting()
+        {
+            var count = _formattingElements.Count;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            var index = count - 1;
             var entry = _formattingElements[index];
 
             if (entry is null || IsOpenElement(entry))

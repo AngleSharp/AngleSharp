@@ -148,6 +148,9 @@ namespace AngleSharp.Html.Parser
         /// instead of as its children, as browsers do. Nothing of the document is dropped, but
         /// for such documents the tree deviates from the specification, and text that follows
         /// a closed sibling stays in its own element, so it can come out of source order.
+        /// The same limit bounds the list of active formatting elements, which would otherwise
+        /// keep growing while the tree is already at the limit: the oldest entries are dropped
+        /// instead of being reopened, so their formatting is not carried into later content.
         /// </remarks>
         public Int32 MaximumDepth
         {
