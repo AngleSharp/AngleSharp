@@ -1,16 +1,16 @@
 # 1.11.1
 
-Released on tbd.
+Released on Friday, December 4 2026.
 
-- Improved performance of serializing with the default formatter (reduces 15-55% of the time and 25-85% of the allocations) (#1425) @g4lb
-- Improved performance of `insertBefore`, `replaceChild` and `replaceWith` in a node with many children, which no longer scan the children to find the reference node (#1429)
-- Improved performance of parsing documents that keep many elements open, e.g., thousands of unclosed `div` or nested formatting elements, which took time in proportion to the tokens times the open elements (#1427)
-- Improved performance of inserting and removing a subtree without a `base`, `iframe`, `frame`, `object` or `embed` element, which no longer walks the whole subtree, e.g., unwrapping nested elements was quadratic (#1431)
-- Improved performance of removing many attributes of an element one at a time, which was quadratic (#1432)
-- The HTML parser now also applies `HtmlParserOptions.MaximumDepth` to the list of active formatting elements, so documents that keep reopening formatting elements no longer grow quadratically (#1428)
-- Fixed XLink attributes in foreign content losing their `xlink:` prefix and replacing a plain attribute of the same local name (#1434)
+- Improved performance of serializing with the default formatter (reducing 15-55% of the time and 25-85% of the allocations) (#1425) @g4lb
+- Improved performance of `insertBefore`, `replaceChild` and `replaceWith` in nodes with many children (#1429) @seragAhmed
+- Improved performance of parsing documents that keep many elements open (#1427) @seragAhmed
+- Improved performance of inserting and removing a subtree without a `base`, `iframe`, `frame`, `object` or `embed` element (#1431) @seragAhmed
+- Improved performance of removing many attributes of an element one at a time (#1432) @seragAhmed
+- Updated `HtmlParserOptions.MaximumDepth` to be also used for the list of active formatting elements (#1428) @joji804
+- Fixed `xlink:` attributes in foreign content losing their prefix and replacing a plain attribute of the same local name (#1434)
 - Fixed `setAttributeNS` and `setNamedItem` matching by qualified name instead of by namespace and local name
-- Fixed number inputs ignoring a `step` such as `.01`, dropping values like `.5` and throwing on non-ASCII digits such as `１２３` @NotAFlightRisk
+- Fixed number inputs ignoring a `step` such as `.01`, dropping values like `.5` and throwing on non-ASCII digits such as `１２３` (#1444) @NotAFlightRisk
 
 # 1.11.0
 
