@@ -9,6 +9,7 @@ Released on tbd.
 - Improved performance of removing many attributes of an element one at a time, which was quadratic (#1432)
 - Fixed XLink attributes in foreign content losing their `xlink:` prefix and replacing a plain attribute of the same local name (#1434)
 - Fixed `setAttributeNS` and `setNamedItem` matching by qualified name instead of by namespace and local name
+- Fixed number inputs ignoring a `step` such as `.01`, dropping values like `.5` and throwing on non-ASCII digits such as `１２３` @NotAFlightRisk
 
 # 1.11.0
 
