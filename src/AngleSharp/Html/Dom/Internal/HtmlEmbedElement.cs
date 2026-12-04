@@ -23,6 +23,7 @@ namespace AngleSharp.Html.Dom
             : base(owner, TagNames.Embed, prefix, NodeFlags.Special | NodeFlags.SelfClosing)
         {
             _request = new ObjectRequestProcessor(owner.Context);
+            MarkAsTreeHook();
         }
 
         #endregion

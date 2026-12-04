@@ -76,6 +76,8 @@ AngleSharp contains code written by (in order of first pull request / commit):
 * [Michael Thyregod](https://github.com/michaelthyregod)
 * [Enes Özdoğan](https://github.com/menes97)
 * [bardrop](https://github.com/bardrop)
+* [JodyCraft](https://github.com/joji804)
+* [Serag Ahmed](https://github.com/seragAhmed)
 
 Without these awesome people AngleSharp could not exist. Thanks to everyone for your contributions! :beers:
 

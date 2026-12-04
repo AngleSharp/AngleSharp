@@ -29,6 +29,16 @@ namespace AngleSharp.Dom
         // the type and flags leave, so a node is no larger for it.
         internal UInt16 IndexHint;
 
+        // How many nodes of this subtree, this node included, have tree change steps of their
+        // own (a base element, or an element that loads a resource only while connected), capped
+        // at MaximumTreeHookCount. InsertNode, AddNode and RemoveNode keep it equal to
+        // min(true count, cap) for every node, so zero always means none: the walks of an inserted
+        // or removed subtree skip it then, and otherwise descend only into children that hold one.
+        // A byte takes the last padding byte the fields above leave, so a node is no larger for it.
+        private Byte _treeHookCount;
+
+        private const Byte MaximumTreeHookCount = Byte.MaxValue;
+
         // See CloneChildren; real documents rarely nest deeper than 40 levels
         private const Int32 MaximumCloneRecursion = 64;
 
@@ -307,13 +317,17 @@ namespace AngleSharp.Dom
         {
             var document = Owner;
 
-            if (referenceElement is not null && document is not null)
-            {
-                var childIndex = referenceElement.Index();
+            // The reference is one of our children, so its index is found once, from the list's
+            // index hint, and shared with the insert below. Asking the parent through
+            // INode.ChildNodes first cost a second scan of every child before the reference on
+            // each call, with or without a live range to tell.
+            var n = _children.Index(referenceElement);
 
+            if (n != -1 && document is not null && document.HasAttachedReferences)
+            {
                 foreach (var m in document.GetAttachedReferences<IPreInsert>())
                 {
-                    m.PreInsert(this, newElement, childIndex);
+                    m.PreInsert(this, newElement, n);
                 }
             }
 
@@ -329,7 +343,6 @@ namespace AngleSharp.Dom
             var owningDocument = OwningDocument;
             var reported = !suppressObservers && owningDocument is not null && owningDocument.HasMutationObservers;
             var addedNodes = reported ? new NodeList() : null;
-            var n = _children.Index(referenceElement!);
 
             if (n == -1)
             {
@@ -592,6 +605,11 @@ namespace AngleSharp.Dom
         {
             node.Parent = this;
             _children.Insert(index, node);
+
+            if (node._treeHookCount != 0)
+            {
+                AddTreeHooks(node._treeHookCount);
+            }
         }
 
         /// <inheritdoc />
@@ -599,6 +617,11 @@ namespace AngleSharp.Dom
         {
             node.Parent = this;
             _children.Add(node);
+
+            if (node._treeHookCount != 0)
+            {
+                AddTreeHooks(node._treeHookCount);
+            }
         }
 
         /// <inheritdoc />
@@ -606,11 +629,120 @@ namespace AngleSharp.Dom
         {
             node.Parent = null;
             _children.RemoveAt(index);
+
+            if (node._treeHookCount != 0)
+            {
+                RemoveTreeHooks(node._treeHookCount);
+            }
+        }
+
+        /// <summary>
+        /// Marks this node as having tree change steps of its own. Called by the constructors of
+        /// the elements that have them, before the node can have a parent or children.
+        /// </summary>
+        internal void MarkAsTreeHook() => _treeHookCount = 1;
+
+        /// <summary>
+        /// Gets whether this node or one of its descendants has tree change steps of its own
+        /// (a base element, or an element that loads a resource only while connected).
+        /// </summary>
+        internal Boolean HasTreeHooks => _treeHookCount != 0;
+
+        /// <summary>
+        /// Gets the nodes of this subtree, this node included and in tree order, that have tree
+        /// change steps of their own. Children whose subtree holds none are not visited.
+        /// </summary>
+        internal IEnumerable<Node> GetTreeHooks()
+        {
+            if (_treeHookCount == 0)
+            {
+                yield break;
+            }
+
+            var nodes = new Stack<Node>();
+            nodes.Push(this);
+
+            while (nodes.Count > 0)
+            {
+                var current = nodes.Pop();
+
+                if (IsTreeHook(current))
+                {
+                    yield return current;
+                }
+
+                var children = current._children;
+
+                for (var i = children.Length - 1; i >= 0; i--)
+                {
+                    var child = children[i];
+
+                    if (child._treeHookCount != 0)
+                    {
+                        nodes.Push(child);
+                    }
+                }
+            }
+        }
+
+        private static Boolean IsTreeHook(Node node) =>
+            node is IConnectedResourceElement or Html.Dom.HtmlBaseElement;
+
+        // A capped count has lost its exact value, but adding to it can only keep it capped.
+        private void AddTreeHooks(Byte count)
+        {
+            for (var node = this; node is not null; node = node._parent)
+            {
+                var sum = node._treeHookCount + count;
+                node._treeHookCount = sum < MaximumTreeHookCount ? (Byte)sum : MaximumTreeHookCount;
+            }
+        }
+
+        // Subtracting from a capped count would not be exact, so a capped ancestor is recounted
+        // from its own share and its children, which are already up to date: the walk goes up
+        // from the parent the removed node left. A removed node holding a capped count leaves
+        // only capped ancestors, as each of them contained it, so this covers that case too.
+        private void RemoveTreeHooks(Byte count)
+        {
+            for (var node = this; node is not null; node = node._parent)
+            {
+                if (node._treeHookCount != MaximumTreeHookCount)
+                {
+                    node._treeHookCount -= count;
+                }
+                else
+                {
+                    node._treeHookCount = node.CountTreeHooks();
+                }
+            }
+        }
+
+        private Byte CountTreeHooks()
+        {
+            var sum = IsTreeHook(this) ? 1 : 0;
+            var children = _children;
+
+            for (var i = 0; i < children.Length && sum < MaximumTreeHookCount; i++)
+            {
+                sum += children[i]._treeHookCount;
+            }
+
+            return sum < MaximumTreeHookCount ? (Byte)sum : MaximumTreeHookCount;
         }
 
         /// <inheritdoc />
         public void ToHtml(TextWriter writer, IMarkupFormatter formatter)
         {
+#if NET8_0_OR_GREATER
+            // The standard formatter instance writes tags, attributes and text
+            // straight into the writer instead of returning a string for each.
+            if (formatter == Html.HtmlMarkupFormatter.Instance)
+            {
+                WriteHtml(writer);
+                return;
+            }
+#endif
+
             var end = ParentElement;
 
             foreach (var node in this.GetDescendantsAndSelf())
@@ -672,6 +804,86 @@ namespace AngleSharp.Dom
                 }
             }
         }
+
+#if NET8_0_OR_GREATER
+        /// <summary>
+        /// Serializes like <see cref="ToHtml(TextWriter, IMarkupFormatter)"/> with the standard
+        /// <see cref="Html.HtmlMarkupFormatter"/>, writing into the writer instead of building a
+        /// string per tag, attribute and text.
+        /// </summary>
+        private void WriteHtml(TextWriter writer)
+        {
+            var formatter = Html.HtmlMarkupFormatter.Instance;
+            var end = ParentElement;
+
+            foreach (var node in this.GetDescendantsAndSelf())
+            {
+                if (node is IComment comment)
+                {
+                    writer.Write(formatter.Comment(comment));
+                }
+                else if (node is IProcessingInstruction processingInstruction)
+                {
+                    writer.Write(formatter.Processing(processingInstruction));
+                }
+                else if (node is ICharacterData characterData)
+                {
+                    if (characterData.Parent?.Flags.HasFlag(NodeFlags.LiteralText) ?? false)
+                    {
+                        writer.Write(formatter.LiteralText(characterData));
+                    }
+                    else
+                    {
+                        Html.HtmlMarkupFormatter.WriteText(writer, characterData.Data);
+                    }
+                }
+                else if (node is IDocumentType docType)
+                {
+                    writer.Write(formatter.Doctype(docType));
+                }
+                else if (node is IElement element)
+                {
+                    var flags = element.Flags;
+                    var selfClosing = flags.HasFlag(NodeFlags.SelfClosing);
+
+                    if (element is Element concrete)
+                    {
+                        Html.HtmlMarkupFormatter.WriteOpenTag(writer, concrete);
+                    }
+                    else
+                    {
+                        writer.Write(formatter.OpenTag(element, selfClosing));
+                    }
+
+                    if (!selfClosing && flags.HasFlag(NodeFlags.LineTolerance) && element.FirstChild is IText text && text.Data.Has(Symbols.LineFeed))
+                    {
+                        writer.Write(Symbols.LineFeed);
+                    }
+
+                    if (element is Html.Dom.IHtmlTemplateElement template)
+                    {
+                        template.Content.ToHtml(writer, formatter);
+                    }
+
+                    if (!node.HasChildNodes)
+                    {
+                        Html.HtmlMarkupFormatter.WriteCloseTag(writer, element, selfClosing);
+                    }
+                }
+
+                if (!node.HasChildNodes && node.NextSibling is null)
+                {
+                    var p = node.ParentElement;
+
+                    while (p != end)
+                    {
+                        Html.HtmlMarkupFormatter.WriteCloseTag(writer, p!, p!.Flags.HasFlag(NodeFlags.SelfClosing));
+                        p = p.NextSibling is null ? p.ParentElement : end;
+                    }
+                }
+            }
+        }
+#endif
 
         /// <inheritdoc />
         public INode AppendChild(INode child) => this.PreInsert(child, null);
@@ -1136,16 +1348,16 @@ namespace AngleSharp.Dom
         /// </summary>
         private void NotifyConnected(Node node)
         {
-            if (node is not Element)
+            if (node is not Element || !node.HasTreeHooks)
             {
                 return;
             }
 
             var isConnected = default(Boolean?);
 
-            foreach (var element in node.DescendantsAndSelf<Element>())
+            foreach (var hook in node.GetTreeHooks())
             {
-                if (element is IConnectedResourceElement resource && (isConnected ??= element.IsInLoadingTree()))
+                if (hook is IConnectedResourceElement resource && (isConnected ??= ((Element)hook).IsInLoadingTree()))
                 {
                     resource.OnConnected();
                 }

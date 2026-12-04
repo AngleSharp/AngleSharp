@@ -281,6 +281,13 @@ namespace AngleSharp.Dom
         /// </returns>
         public static Int32 IndexOf(this INode parent, INode node)
         {
+            // The child list answers from the node's index hint; enumerating it through the
+            // interface scans every child before the node.
+            if (parent is Node parentNode)
+            {
+                return parentNode.ChildNodes.Index(node);
+            }
+
             var i = 0;
 
             if (parent is not null)
