@@ -1,6 +1,6 @@
 # 1.11.1
 
-Released on Friday, December 4 2026.
+Released on Sunday, December 6 2026.
 
 - Improved performance of serializing with the default formatter (reducing 15-55% of the time and 25-85% of the allocations) (#1425) @g4lb
 - Improved performance of `insertBefore`, `replaceChild` and `replaceWith` in nodes with many children (#1429) @seragAhmed
