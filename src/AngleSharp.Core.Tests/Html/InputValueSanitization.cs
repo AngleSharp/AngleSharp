@@ -21,6 +21,8 @@ namespace AngleSharp.Core.Tests.Html
         [TestCase("datetime-local", "2024-05-03T13:05:30", "2024-05-03T13:05:30")]
         [TestCase("number", "foobar", "")]
         [TestCase("number", "1e3", "1e3")]
+        [TestCase("number", ".5", ".5")]
+        [TestCase("number", "\uFF11\uFF12\uFF13", "")]
         [TestCase("range", "foobar", "50")]
         [TestCase("range", "200", "100")]
         [TestCase("range", "20", "20")]
@@ -42,6 +44,15 @@ namespace AngleSharp.Core.Tests.Html
             var document = "<input type=range min=10 max=20>".ToHtmlDocument();
             var input = (IHtmlInputElement)document.QuerySelector("input");
             Assert.AreEqual("15", input.Value);
+        }
+
+        [Test]
+        public void StepCanStartWithADot()
+        {
+            var document = "<input type=number min=-124.763068 step=.000001 value=-117>".ToHtmlDocument();
+            var input = (IHtmlInputElement)document.QuerySelector("input");
+            Assert.AreEqual("-117", input.Value);
+            Assert.IsFalse(input.Validity.IsStepMismatch);
         }
 
         [TestCase("url", "foo", "http://foo.org")]

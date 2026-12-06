@@ -24,6 +24,7 @@ namespace AngleSharp.Html.Dom
             : base(owner, TagNames.Object, prefix, NodeFlags.Scoped)
         {
             _request = new ObjectRequestProcessor(owner.Context);
+            MarkAsTreeHook();
         }
 
         #endregion

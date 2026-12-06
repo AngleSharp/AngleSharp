@@ -1,3 +1,17 @@
+# 1.11.1
+
+Released on Sunday, December 6 2026.
+
+- Improved performance of serializing with the default formatter (reducing 15-55% of the time and 25-85% of the allocations) (#1425) @g4lb
+- Improved performance of `insertBefore`, `replaceChild` and `replaceWith` in nodes with many children (#1429) @seragAhmed
+- Improved performance of parsing documents that keep many elements open (#1427) @seragAhmed
+- Improved performance of inserting and removing a subtree without a `base`, `iframe`, `frame`, `object` or `embed` element (#1431) @seragAhmed
+- Improved performance of removing many attributes of an element one at a time (#1432) @seragAhmed
+- Updated `HtmlParserOptions.MaximumDepth` to be also used for the list of active formatting elements (#1428) @joji804
+- Fixed `xlink:` attributes in foreign content losing their prefix and replacing a plain attribute of the same local name (#1434)
+- Fixed `setAttributeNS` and `setNamedItem` matching by qualified name instead of by namespace and local name
+- Fixed number inputs ignoring a `step` such as `.01`, dropping values like `.5` and throwing on non-ASCII digits such as `１２３` (#1444) @NotAFlightRisk
+
 # 1.11.0
 
 Released on Tuesday, November 24 2026.

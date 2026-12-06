@@ -29,6 +29,12 @@ namespace AngleSharp.Html.Parser
         private readonly TDocument _document;
         private readonly List<IConstructableElement> _openElements;
         private readonly List<OpenDepth> _openDepths;
+        // The elements of _openElements again, so that reconstructing the active formatting
+        // elements finds out whether an entry is still open without walking the whole stack.
+        // It is only created once the stack gets deeper than OpenElementSetThreshold: on a
+        // shorter stack the walk is cheap, and ordinary documents never pay for the set.
+        private HashSet<IConstructableElement>? _openElementSet;
+        private const Int32 OpenElementSetThreshold = 64;
         private readonly List<IConstructableElement> _formattingElements;
         private readonly Stack<HtmlTreeMode> _templateModes;
 
@@ -46,6 +52,9 @@ namespace AngleSharp.Html.Parser
 
         private Boolean _foster;
         private Boolean _frameset;
+        // The number of p elements on _openElements, so that asking whether one is in button
+        // scope does not walk the stack when there is none
+        private Int32 _openParagraphs;
         private Boolean _ended;
 
         private Func<IConstructableElement, Boolean>? _shouldEnd;
@@ -294,6 +303,8 @@ namespace AngleSharp.Html.Parser
             _frameset = true;
             _openElements.Clear();
             _openDepths.Clear();
+            _openElementSet?.Clear();
+            _openParagraphs = 0;
             _exceedsMaximumDepth = false;
             _formattingElements.Clear();
             _templateModes.Clear();
@@ -376,8 +387,7 @@ namespace AngleSharp.Html.Parser
             var root = _elementFactory.Create(_document, TagNames.Html);
 
             _document.AddNode(root);
-            _openElements.Add(root);
-            _openDepths.Add(new OpenDepth(1));
+            PushOpenElement(root, new OpenDepth(1));
 
             if (context is IConstructableTemplateElement)
             {
@@ -1047,8 +1057,7 @@ namespace AngleSharp.Html.Parser
                     {
                         RaiseErrorOccurred(HtmlParseError.TagMustBeInHead, ref token);
                         var head = _document.Head;
-                        _openElements.Add(head!);
-                        _openDepths.Add(new OpenDepth(GetDepth(head!)));
+                        PushOpenElement(head!, new OpenDepth(GetDepth(head!)));
                         InHead(ref token);
                         CloseNode(head!);
                     }
@@ -1113,7 +1122,7 @@ namespace AngleSharp.Html.Parser
                 ReconstructFormatting();
                 var element = _elementFactory.Create(_document, TagNames.A);
                 AddElement(element, ref tag);
-                _formattingElements.AddFormatting(element);
+                PushFormattingElement(element);
             }
             else if (tagName.Is(TagNames.Span))
             {
@@ -1140,7 +1149,7 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllSemanticFormatting.Contains(tagName))
             {
                 ReconstructFormatting();
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (tagName.Is(TagNames.Script))
             {
@@ -1203,7 +1212,7 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllClassicFormatting.Contains(tagName))
             {
                 ReconstructFormatting();
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (TagNames.AllHead.Contains(tagName))
             {
@@ -1335,7 +1344,7 @@ namespace AngleSharp.Html.Parser
                     ReconstructFormatting();
                 }
 
-                _formattingElements.AddFormatting(AddElement(ref tag));
+                PushFormattingElement(AddElement(ref tag));
             }
             else if (tagName.Is(TagNames.Xmp))
             {
@@ -3414,7 +3423,7 @@ namespace AngleSharp.Html.Parser
 
                     var newElement = CopyElement(node);
                     commonAncestor.AddNode(newElement);
-                    _openElements[index] = newElement;
+                    ReplaceOpenElementAt(index, newElement);
 
                     for (var l = 0; l != _formattingElements.Count; l++)
                     {
@@ -3493,8 +3502,7 @@ namespace AngleSharp.Html.Parser
                 _formattingElements.Insert(bookmark, element);
                 CloseNode(formattingElement);
                 var position = _openElements.IndexOf(furthestBlock) + 1;
-                _openElements.Insert(position, element);
-                _openDepths.Insert(position, new OpenDepth(newDepth + 1, deepest));
+                InsertOpenElement(position, element, new OpenDepth(newDepth + 1, deepest));
             }
         }
 
@@ -3831,8 +3839,7 @@ namespace AngleSharp.Html.Parser
 
                 if (!selfClosing)
                 {
-                    _openElements.Add(node);
-                    _openDepths.Add(new OpenDepth(depth));
+                    PushOpenElement(node, new OpenDepth(depth));
                     _tokenizer.IsAcceptingCharacterData = true;
                 }
                 else if (tag.Name.Is(TagNames.Script))
@@ -3973,11 +3980,20 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if it is in scope, otherwise false.</returns>
         private Boolean IsInButtonScope()
         {
+            // Most block start tags ask for this, and without a p on the stack the walk below
+            // would otherwise cover all of it when nothing scoped is open (e.g. nested divs).
+            if (_openParagraphs == 0)
+            {
+                return false;
+            }
+
+            StringOrMemory p = TagNames.P;
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(TagNames.P))
+                if (node.LocalName.Is(p))
                 {
                     return true;
                 }
@@ -4255,8 +4271,7 @@ namespace AngleSharp.Html.Parser
             var element = _elementFactory.Create(_document, TagNames.Html);
             _document.AddNode(element);
             SetupElement(element, ref tag, false);
-            _openElements.Add(element);
-            _openDepths.Add(new OpenDepth(1));
+            PushOpenElement(element, new OpenDepth(1));
             _tokenizer.IsAcceptingCharacterData = false;
             _document.ApplyManifest();
         }
@@ -4392,8 +4407,7 @@ namespace AngleSharp.Html.Parser
                 GetInsertionParent(_openElements.Count - 1, out depth).AddNode(element);
             }
 
-            _openElements.Add(element);
-            _openDepths.Add(new OpenDepth(depth));
+            PushOpenElement(element, new OpenDepth(depth));
 
             if (_document is Document { CustomElements: { HasDefinitions: true } registry } && element is Node inserted)
             {
@@ -4583,8 +4597,61 @@ namespace AngleSharp.Html.Parser
                 RaiseDeepest(index - 1, _openDepths[index].Deepest);
             }
 
+            ForgetOpenElement(_openElements[index]);
             _openElements.RemoveAt(index);
             _openDepths.RemoveAt(index);
+        }
+
+        private void PushOpenElement(IConstructableElement element, OpenDepth depth)
+        {
+            _openElements.Add(element);
+            _openDepths.Add(depth);
+            RememberOpenElement(element);
+        }
+
+        private void InsertOpenElement(Int32 index, IConstructableElement element, OpenDepth depth)
+        {
+            _openElements.Insert(index, element);
+            _openDepths.Insert(index, depth);
+            RememberOpenElement(element);
+        }
+
+        private void ReplaceOpenElementAt(Int32 index, IConstructableElement element)
+        {
+            ForgetOpenElement(_openElements[index]);
+            _openElements[index] = element;
+            RememberOpenElement(element);
+        }
+
+        private void RememberOpenElement(IConstructableElement element)
+        {
+            if (_openElementSet is not null)
+            {
+                _openElementSet.Add(element);
+            }
+            else if (_openElements.Count > OpenElementSetThreshold)
+            {
+                // The element was already added to _openElements, so it is part of the set
+                _openElementSet = [.. _openElements];
+            }
+
+            if (element.LocalName.Is(TagNames.P))
+            {
+                _openParagraphs++;
+            }
+        }
+
+        private Boolean IsOpenElement(IConstructableElement element) =>
+            _openElementSet?.Contains(element) ?? _openElements.Contains(element);
+
+        private void ForgetOpenElement(IConstructableElement element)
+        {
+            _openElementSet?.Remove(element);
+
+            if (element.LocalName.Is(TagNames.P))
+            {
+                _openParagraphs--;
+            }
         }
 
         /// <summary>
@@ -4786,19 +4853,63 @@ namespace AngleSharp.Html.Parser
         #region Formatting
 
         /// <summary>
-        /// Reconstruct the list of active formatting elements, if any.
+        /// Pushes an element onto the list of active formatting elements, which is bounded by
+        /// the same depth limit as the tree. Without the bound the list keeps growing while the
+        /// tree is already at the limit, and every reconstruction reopens one more element than
+        /// the previous one - the quadratic case from #1428.
         /// </summary>
-        private void ReconstructFormatting()
+        /// <param name="element">The element to push.</param>
+        private void PushFormattingElement(IConstructableElement element)
         {
-            if (_formattingElements.Count == 0)
+            _formattingElements.AddFormatting(element);
+
+            if (_formattingElements.Count <= _maximumDepth)
             {
                 return;
             }
 
-            var index = _formattingElements.Count - 1;
+            var count = 0;
+
+            for (var i = 0; i < _formattingElements.Count; i++)
+            {
+                if (_formattingElements[i] is not null)
+                {
+                    count++;
+                }
+            }
+
+            while (count > _maximumDepth)
+            {
+                var index = _formattingElements.FindIndex(entry => entry is not null);
+
+                if (index < 0)
+                {
+                    break;
+                }
+
+                // The oldest entries no longer carry their formatting into later content,
+                // as if their end tag had been seen.
+                _formattingElements.RemoveAt(index);
+                count--;
+            }
+        }
+
+        /// <summary>
+        /// Reconstruct the list of active formatting elements, if any.
+        /// </summary>
+        private void ReconstructFormatting()
+        {
+            var count = _formattingElements.Count;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            var index = count - 1;
             var entry = _formattingElements[index];
 
-            if (entry is null || _openElements.Contains(entry))
+            if (entry is null || IsOpenElement(entry))
             {
                 return;
             }
@@ -4807,7 +4918,7 @@ namespace AngleSharp.Html.Parser
             {
                 entry = _formattingElements[--index];
 
-                if (entry is null || _openElements.Contains(entry))
+                if (entry is null || IsOpenElement(entry))
                 {
                     index++;
                     break;

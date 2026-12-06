@@ -25,7 +25,7 @@ namespace AngleSharp.Html.InputTypes
         /// <summary>
         /// Simple regular expression for floating point numbers.
         /// </summary>
-        protected static readonly Regex NumberPattern = new("^\\-?\\d+(\\.\\d+)?([eE][\\-\\+]?\\d+)?$", RegexOptions.Compiled);
+        protected static readonly Regex NumberPattern = new("^\\-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)([eE][\\-\\+]?[0-9]+)?$", RegexOptions.Compiled);
 
         private readonly IHtmlInputElement _input;
         private readonly Boolean _validate;
