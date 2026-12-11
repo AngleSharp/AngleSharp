@@ -257,13 +257,11 @@ org");
             element.Href = @"http://example.org/foo/bar";
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"http://f:999999/c");
-            Assert.AreEqual("http:", anchor.Protocol);
-            Assert.AreEqual("f", anchor.HostName);
-            Assert.AreEqual("999999", anchor.Port);
-            Assert.AreEqual("/c", anchor.PathName);
-            Assert.AreEqual("", anchor.Search);
-            Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("http://f:999999/c", anchor.Href);
+            // 999999 does not fit in a port, so the URL does not parse
+            Assert.IsTrue(new Url(new Url(element.Href), "http://f:999999/c").IsInvalid);
+            Assert.AreEqual("", anchor.HostName);
+            Assert.AreEqual("", anchor.Port);
+            Assert.AreEqual("", anchor.PathName);
             Assert.IsNotNull(document);
         }
 
