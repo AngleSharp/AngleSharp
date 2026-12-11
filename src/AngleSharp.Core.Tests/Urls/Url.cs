@@ -369,5 +369,29 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("http://a<b/")]
+        [TestCase("http://a>b/")]
+        [TestCase("http://a^b/")]
+        [TestCase("http://a|b/")]
+        [TestCase("http://ho%3Cst/")]
+        [TestCase("http://ho%7Cst/")]
+        [TestCase("sc://a<b/")]
+        [TestCase("sc://a|b/")]
+        [TestCase("file://C%7C/")]
+        public void HostWithForbiddenCodePointIsInvalid(String address)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.True);
+        }
+
+        [TestCase("http://a_b~c/", "a_b~c")]
+        [TestCase("http://a-b.c/", "a-b.c")]
+        public void HostWithAllowedSymbolsIsValid(String address, String host)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.False);
+            Assert.That(result.HostName, Is.EqualTo(host));
+        }
     }
 }
