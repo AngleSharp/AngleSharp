@@ -1087,6 +1087,12 @@ namespace AngleSharp.Dom
 
             _port = SanatizePort(input, start, index - start);
 
+            // a port is a 16-bit unsigned integer
+            if (_port.Length > 5 || (_port.Length == 5 && String.CompareOrdinal(_port, "65535") > 0))
+            {
+                return false;
+            }
+
             if (PortNumbers.GetDefaultPort(_scheme) == _port)
             {
                 _port = String.Empty;

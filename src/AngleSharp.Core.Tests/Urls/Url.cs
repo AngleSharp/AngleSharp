@@ -369,5 +369,27 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("http://f:65536/c")]
+        [TestCase("http://f:999999/c")]
+        [TestCase("http://f:4294967377/c")]
+        [TestCase("http://f:18446744073709551697/c")]
+        [TestCase("sc://f:65536/c")]
+        public void PortAbove65535IsInvalid(String address)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.True);
+        }
+
+        [TestCase("http://f:65535/c", "65535")]
+        [TestCase("http://f:000000000065535/c", "65535")]
+        [TestCase("http://f:0/c", "0")]
+        [TestCase("http://f:00080/c", "")]
+        public void PortUpTo65535IsValid(String address, String port)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.False);
+            Assert.That(result.Port, Is.EqualTo(port));
+        }
     }
 }
