@@ -1892,12 +1892,12 @@ org");
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"file://localhost");
             Assert.AreEqual("file:", anchor.Protocol);
-            Assert.AreEqual("localhost", anchor.HostName);
+            Assert.AreEqual("", anchor.HostName);
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
             Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("file://localhost/", anchor.Href);
+            Assert.AreEqual("file:///", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -1911,12 +1911,12 @@ org");
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"file://localhost/");
             Assert.AreEqual("file:", anchor.Protocol);
-            Assert.AreEqual("localhost", anchor.HostName);
+            Assert.AreEqual("", anchor.HostName);
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
             Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("file://localhost/", anchor.Href);
+            Assert.AreEqual("file:///", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -1930,12 +1930,12 @@ org");
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"file://localhost/test");
             Assert.AreEqual("file:", anchor.Protocol);
-            Assert.AreEqual("localhost", anchor.HostName);
+            Assert.AreEqual("", anchor.HostName);
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/test", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
             Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("file://localhost/test", anchor.Href);
+            Assert.AreEqual("file:///test", anchor.Href);
             Assert.IsNotNull(document);
         }
 

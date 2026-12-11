@@ -981,6 +981,12 @@ namespace AngleSharp.Dom
                 {
                     return false;
                 }
+
+                // a file URL on localhost has no host
+                if (_host.Is("localhost"))
+                {
+                    _host = String.Empty;
+                }
             }
 
             return ParsePath(input, index, length);
