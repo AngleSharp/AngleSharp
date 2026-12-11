@@ -147,8 +147,8 @@ org");
             Assert.AreEqual("21", anchor.Port);
             Assert.AreEqual("/%20b%20", anchor.PathName);
             Assert.AreEqual("?%20d%20", anchor.Search);
-            Assert.AreEqual("# e", anchor.Hash);
-            Assert.AreEqual("http://f:21/%20b%20?%20d%20# e", anchor.Href);
+            Assert.AreEqual("#%20e", anchor.Hash);
+            Assert.AreEqual("http://f:21/%20b%20?%20d%20#%20e", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -1592,8 +1592,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/foo/bar", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
-            Assert.AreEqual("#β", anchor.Hash);
-            Assert.AreEqual("http://example.org/foo/bar#β", anchor.Href);
+            Assert.AreEqual("#%CE%B2", anchor.Hash);
+            Assert.AreEqual("http://example.org/foo/bar#%CE%B2", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -2694,8 +2694,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/foo", anchor.PathName);
             Assert.AreEqual("?bar=baz", anchor.Search);
-            Assert.AreEqual("# »", anchor.Hash);
-            Assert.AreEqual("http://www.google.com/foo?bar=baz# »", anchor.Href);
+            Assert.AreEqual("#%20%C2%BB", anchor.Hash);
+            Assert.AreEqual("http://www.google.com/foo?bar=baz#%20%C2%BB", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -2713,8 +2713,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("test", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
-            Assert.AreEqual("# »", anchor.Hash);
-            Assert.AreEqual("data:test# »", anchor.Href);
+            Assert.AreEqual("#%20%C2%BB", anchor.Hash);
+            Assert.AreEqual("data:test#%20%C2%BB", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -4347,8 +4347,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/test", anchor.PathName);
             Assert.AreEqual("?a", anchor.Search);
-            Assert.AreEqual("#bc", anchor.Hash);
-            Assert.AreEqual("http://example.org/test?a#bc", anchor.Href);
+            Assert.AreEqual("#b%00c", anchor.Hash);
+            Assert.AreEqual("http://example.org/test?a#b%00c", anchor.Href);
             Assert.IsNotNull(document);
         }
     }

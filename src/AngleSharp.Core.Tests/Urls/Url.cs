@@ -369,5 +369,20 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("http://h/#a b", "#a%20b")]
+        [TestCase("http://h/#a\"b<c>d`e", "#a%22b%3Cc%3Ed%60e")]
+        [TestCase("http://h/#\u0000\u0001\u001f\u007f", "#%00%01%1F%7F")]
+        [TestCase("http://h/#é", "#%C3%A9")]
+        [TestCase("http://h/#\U0001F525", "#%F0%9F%94%A5")]
+        [TestCase("http://h/#\uffff", "#%EF%BF%BF")]
+        [TestCase("http://h/#!$%&'()*+,-./:;=?@[\\]^_{|}~#", "#!$%&'()*+,-./:;=?@[\\]^_{|}~#")]
+        [TestCase("http://h/#%20%zz", "#%20%zz")]
+        public void FragmentIsPercentEncoded(String address, String hash)
+        {
+            var result = new Url(address);
+            Assert.That(result.Fragment, Is.EqualTo(hash.Substring(1)));
+            Assert.That(result.Href, Is.EqualTo("http://h/" + hash));
+        }
     }
 }
