@@ -369,5 +369,25 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("file://localhost/etc/hosts", "file:///etc/hosts")]
+        [TestCase("file://LOCALHOST/etc/hosts", "file:///etc/hosts")]
+        [TestCase("file://localhost", "file:///")]
+        [TestCase("file:\\\\localhost\\etc", "file:///etc")]
+        public void FileUrlOnLocalhostHasNoHost(String address, String href)
+        {
+            var result = new Url(address);
+            Assert.That(result.HostName, Is.EqualTo(String.Empty));
+            Assert.That(result.Href, Is.EqualTo(href));
+        }
+
+        [TestCase("file://localhost.example/etc", "localhost.example")]
+        [TestCase("file://server/share", "server")]
+        [TestCase("http://localhost/", "localhost")]
+        public void OtherHostsAreKept(String address, String host)
+        {
+            var result = new Url(address);
+            Assert.That(result.HostName, Is.EqualTo(host));
+        }
     }
 }
