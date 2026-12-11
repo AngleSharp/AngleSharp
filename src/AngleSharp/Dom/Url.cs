@@ -1324,14 +1324,15 @@ namespace AngleSharp.Dom
             {
                 var c = input[index];
 
-                switch (c)
+                // the fragment percent-encode set: C0 controls, space, ", <, >, ` and everything above ~
+                if (c.IsInRange(0x21, 0x7e) && c != Symbols.DoubleQuote && c != Symbols.LessThan &&
+                    c != Symbols.GreaterThan && c != Symbols.CurvedQuote)
                 {
-                    case Symbols.EndOfFile:
-                    case Symbols.Null:
-                        break;
-                    default:
-                        buffer.Append(c);
-                        break;
+                    buffer.Append(c);
+                }
+                else
+                {
+                    index += Utf8PercentEncode(buffer, input, index);
                 }
 
                 index++;
