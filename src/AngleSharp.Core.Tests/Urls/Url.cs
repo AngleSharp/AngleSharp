@@ -369,5 +369,22 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("http://[::127.0.0.1]/", "[::7f00:1]")]
+        [TestCase("http://[0:0:0:0:0:0:13.1.68.3]/", "[::d01:4403]")]
+        [TestCase("http://[::ffff:1.2.3.4]/", "[::ffff:102:304]")]
+        [TestCase("http://[1:0:0:2:0:0:0:3]/", "[1:0:0:2::3]")]
+        [TestCase("http://[1:0:2:0:0:3:0:4]/", "[1:0:2::3:0:4]")]
+        [TestCase("http://[1:0:0:0:0:0:0:0]/", "[1::]")]
+        [TestCase("http://[0:0:0:0:0:0:0:0]/", "[::]")]
+        [TestCase("http://[1:2:3:4:5:6:7:8]/", "[1:2:3:4:5:6:7:8]")]
+        [TestCase("http://[1:0:3:4:5:6:7:8]/", "[1:0:3:4:5:6:7:8]")]
+        [TestCase("http://[ABCD::EF]/", "[abcd::ef]")]
+        public void Ipv6HostIsSerializedWithHexadecimalPieces(String address, String host)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.False);
+            Assert.That(result.HostName, Is.EqualTo(host));
+        }
     }
 }

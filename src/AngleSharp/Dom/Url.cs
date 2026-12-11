@@ -1551,12 +1551,69 @@ namespace AngleSharp.Dom
 
             if (IPAddress.TryParse(value, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6)
             {
-                parsedValue = address.ToString().ToLowerInvariant();
+                parsedValue = SerializeIpv6Address(address.GetAddressBytes());
                 return true;
             }
 
             parsedValue = value;
             return false;
+        }
+
+        /// <summary>
+        /// Serializes an IPv6 address as the URL Standard does: eight lowercase hexadecimal pieces,
+        /// with the first longest run of two or more zero pieces compressed to "::", and never
+        /// with an embedded IPv4 address (IPAddress.ToString() writes "::127.0.0.1").
+        /// </summary>
+        private static String SerializeIpv6Address(Byte[] bytes)
+        {
+            var pieces = new Int32[8];
+
+            for (var i = 0; i < 8; i++)
+            {
+                pieces[i] = (bytes[2 * i] << 8) | bytes[2 * i + 1];
+            }
+
+            var compressStart = -1;
+            var compressLength = 1;
+
+            for (var i = 0; i < 8; i++)
+            {
+                var length = 0;
+
+                while (i + length < 8 && pieces[i + length] == 0)
+                {
+                    length++;
+                }
+
+                if (length > compressLength)
+                {
+                    compressStart = i;
+                    compressLength = length;
+                }
+
+                i += length;
+            }
+
+            var buffer = StringBuilderPool.Obtain();
+
+            for (var i = 0; i < 8; i++)
+            {
+                if (i == compressStart)
+                {
+                    buffer.Append(i == 0 ? "::" : ":");
+                    i += compressLength - 1;
+                    continue;
+                }
+
+                buffer.Append(pieces[i].ToString("x", CultureInfo.InvariantCulture));
+
+                if (i < 7)
+                {
+                    buffer.Append(Symbols.Colon);
+                }
+            }
+
+            return buffer.ToPool();
         }
 
         private static Boolean TryParseIpv4Address(String host, out String parsedHost)
