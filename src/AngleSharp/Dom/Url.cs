@@ -621,6 +621,9 @@ namespace AngleSharp.Dom
             _path = baseUrl._path;
             _query = baseUrl._query;
             _port = baseUrl._port;
+            // a relative reference keeps the credentials of the base, unless it brings its own authority
+            _username = baseUrl._username;
+            _password = baseUrl._password;
             _relative = ProtocolNames.IsRelative(_scheme);
             // a relative reference keeps the base's form, but always gets a path
             _noAuthority = baseUrl._noAuthority;
@@ -656,6 +659,8 @@ namespace AngleSharp.Dom
                             {
                                 _host = String.Empty;
                                 _port = String.Empty;
+                                _username = null;
+                                _password = null;
                                 _query = null;
                                 return RelativeState(input, index + 1, length);
                             }
@@ -663,6 +668,8 @@ namespace AngleSharp.Dom
                             {
                                 _host = String.Empty;
                                 _port = String.Empty;
+                                _username = null;
+                                _password = null;
                                 _path = String.Empty;
                                 _query = null;
 

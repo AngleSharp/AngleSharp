@@ -369,5 +369,33 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("/some/path", "http://user:pass@example.org:21/some/path")]
+        [TestCase("other", "http://user:pass@example.org:21/dir/other")]
+        [TestCase("", "http://user:pass@example.org:21/dir/smth")]
+        [TestCase("?q", "http://user:pass@example.org:21/dir/smth?q")]
+        [TestCase("#f", "http://user:pass@example.org:21/dir/smth#f")]
+        [TestCase("http:other", "http://user:pass@example.org:21/dir/other")]
+        public void RelativeReferenceKeepsTheCredentialsOfTheBase(String relative, String expected)
+        {
+            var baseUrl = new Url("http://user:pass@example.org:21/dir/smth");
+            var result = new Url(baseUrl, relative);
+            Assert.That(result.Href, Is.EqualTo(expected));
+            Assert.That(result.UserName, Is.EqualTo("user"));
+            Assert.That(result.Password, Is.EqualTo("pass"));
+        }
+
+        [TestCase("//example.com/x", "http://example.com/x")]
+        [TestCase("https://example.com/x", "https://example.com/x")]
+        [TestCase("mailto:someone@example.com", "mailto:someone@example.com")]
+        [TestCase("sc://host/x", "sc://host/x")]
+        public void ReferenceWithItsOwnAuthorityDropsTheCredentialsOfTheBase(String relative, String expected)
+        {
+            var baseUrl = new Url("http://user:pass@example.org:21/dir/smth");
+            var result = new Url(baseUrl, relative);
+            Assert.That(result.Href, Is.EqualTo(expected));
+            Assert.That(result.UserName, Is.EqualTo(String.Empty));
+            Assert.That(result.Password, Is.EqualTo(String.Empty));
+        }
     }
 }
