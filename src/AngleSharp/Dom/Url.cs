@@ -1465,7 +1465,7 @@ namespace AngleSharp.Dom
             {
                 switch (cc)
                 {
-                    // U+0000, U+0009, U+000A, U+000D, U+0020, "#", "%", "/", ":", "?", "@", "[", "\", and "]"'
+                    // U+0000, U+0009, U+000A, U+000D, U+0020, "#", "%", "/", ":", "<", ">", "?", "@", "[", "\", "]", "^" and "|"
                     case Symbols.Null:
                     case Symbols.Tab:
                     case Symbols.Space:
@@ -1475,11 +1475,15 @@ namespace AngleSharp.Dom
                     case Symbols.Percent:
                     case Symbols.Solidus:
                     case Symbols.Colon:
+                    case Symbols.LessThan:
+                    case Symbols.GreaterThan:
                     case Symbols.QuestionMark:
                     case Symbols.At:
                     case Symbols.SquareBracketOpen:
                     case Symbols.SquareBracketClose:
                     case Symbols.ReverseSolidus:
+                    case Symbols.Accent:
+                    case Symbols.Pipe:
                         buffer.ReturnToPool();
                         sanatizedHostName = hostName.Substring(start, length);
                         return false;
