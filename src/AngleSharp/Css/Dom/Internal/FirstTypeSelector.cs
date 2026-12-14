@@ -35,9 +35,6 @@ namespace AngleSharp.Css.Dom
         private Boolean DoMatch<T>(T nodes, IElement element) where T : INodeListAccessor
         {
             var k = 0;
-            var step = Step;
-            var n = Math.Sign(step);
-            var offset = Offset;
             var length = nodes.Length;
             var nodeName = element.NodeName;
 
@@ -49,8 +46,7 @@ namespace AngleSharp.Css.Dom
 
                     if (child == element)
                     {
-                        var diff = k - offset;
-                        return diff == 0 || (Math.Sign(diff) == n && diff % step == 0);
+                        return IsPosition(k);
                     }
                 }
             }

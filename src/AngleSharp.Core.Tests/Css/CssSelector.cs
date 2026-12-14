@@ -1862,5 +1862,46 @@ nav h1, nav h2, nav h3, nav h4, nav h5, nav h6";
 
             Assert.AreEqual(count, result.Length);
         }
+
+        [TestCase("td:nth-child(-n-2147483647)", 0)]
+        [TestCase("td:nth-last-child(-n-2147483647)", 0)]
+        [TestCase("td:nth-of-type(-n-2147483647)", 0)]
+        [TestCase("td:nth-last-of-type(-n-2147483647)", 0)]
+        [TestCase("td:nth-column(-n-2147483647)", 0)]
+        [TestCase("td:nth-last-column(-n-2147483647)", 0)]
+        [TestCase("td:nth-child(-n-2147483647 of td)", 0)]
+        [TestCase("td:nth-last-child(-n-2147483647 of td)", 0)]
+        [TestCase("td:nth-child(-2n-2147483647)", 0)]
+        [TestCase("td:nth-last-child(-2n-2147483647)", 0)]
+        [TestCase("td:nth-of-type(-2n-2147483647)", 0)]
+        [TestCase("td:nth-last-of-type(-2n-2147483647)", 0)]
+        [TestCase("td:nth-column(-2n-2147483647)", 0)]
+        [TestCase("td:nth-last-column(-2n-2147483647)", 0)]
+        [TestCase("td:nth-child(2n-2147483647)", 1)]
+        [TestCase("td:nth-of-type(2n-2147483647)", 1)]
+        [TestCase("td:nth-column(2n-2147483647)", 1)]
+        [TestCase("td:nth-child(-1n-2147483648)", 0)]
+        [TestCase("td:nth-child(1n-2147483648)", 2)]
+        public void NthSelectorsWithExtremeNegativeOffsetDoNotOverflow(String query, Int32 expected)
+        {
+            var document = "<table><tr><td>1</td><td>2</td></tr></table>".ToHtmlDocument();
+            var result = RunQuery(document, query);
+
+            Assert.AreEqual(expected, result.Length);
+        }
+
+        [Test]
+        public void NthChildMinValueOffsetSerializesAndRoundTrips()
+        {
+            var parser = new CssSelectorParser();
+            var selector = parser.ParseSelector(":nth-child(-2147483648)");
+
+            Assert.IsNotNull(selector);
+            Assert.AreEqual(":nth-child(0n-2147483648)", selector.Text);
+
+            var reparsed = parser.ParseSelector(selector.Text);
+            Assert.IsNotNull(reparsed);
+            Assert.AreEqual(selector.Text, reparsed.Text);
+        }
     }
 }
