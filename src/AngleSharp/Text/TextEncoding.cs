@@ -167,90 +167,75 @@ namespace AngleSharp.Text
             var encoding = String.Empty;
             var position = 0;
 
-            for (var i = position; i < content.Length - 7; i++)
+            while (position < content.Length)
             {
-                if (content.Substring(i).StartsWith(AttributeNames.Charset, StringComparison.OrdinalIgnoreCase))
+                var found = content.IndexOf(AttributeNames.Charset, position, StringComparison.OrdinalIgnoreCase);
+
+                if (found == -1 || found + AttributeNames.Charset.Length >= content.Length)
                 {
-                    position = i + 7;
                     break;
                 }
-            }
 
-            if (position > 0 && position < content.Length)
-            {
-                for (var i = position; i < content.Length - 1; i++)
+                position = found + AttributeNames.Charset.Length;
+
+                while (position < content.Length && content[position].IsSpaceCharacter())
                 {
-                    if (content[i].IsSpaceCharacter())
-                    {
-                        position++;
-                    }
-                    else
-                    {
-                        break;
-                    }
+                    position++;
+                }
+
+                if (position >= content.Length)
+                {
+                    break;
                 }
 
                 if (content[position] != Symbols.Equality)
                 {
-                    return Parse(content.Substring(position));
+                    continue;
                 }
 
                 position++;
 
-                for (var i = position; i < content.Length; i++)
+                while (position < content.Length && content[position].IsSpaceCharacter())
                 {
-                    if (content[i].IsSpaceCharacter())
-                    {
-                        position++;
-                    }
-                    else
-                    {
-                        break;
-                    }
+                    position++;
                 }
 
                 if (position < content.Length)
                 {
                     if (content[position] == Symbols.DoubleQuote)
                     {
-                        content = content.Substring(position + 1);
-                        var index = content.IndexOf(Symbols.DoubleQuote);
+                        var start = position + 1;
+                        var index = content.IndexOf(Symbols.DoubleQuote, start);
 
                         if (index != -1)
                         {
-                            encoding = content.Substring(0, index);
+                            encoding = content.Substring(start, index - start);
                         }
                     }
                     else if (content[position] == Symbols.SingleQuote)
                     {
-                        content = content.Substring(position + 1);
-                        var index = content.IndexOf(Symbols.SingleQuote);
+                        var start = position + 1;
+                        var index = content.IndexOf(Symbols.SingleQuote, start);
 
                         if (index != -1)
                         {
-                            encoding = content.Substring(0, index);
+                            encoding = content.Substring(start, index - start);
                         }
                     }
                     else
                     {
-                        content = content.Substring(position);
-                        var index = 0;
+                        var end = position;
 
-                        for (var i = 0; i < content.Length; i++)
+                        while (end < content.Length && !content[end].IsSpaceCharacter() && content[end] != Symbols.Semicolon)
                         {
-                            if (content[i].IsSpaceCharacter() || content[i] == Symbols.Semicolon)
-                            {
-                                break;
-                            }
-                            else
-                            {
-                                index++;
-                            }
+                            end++;
                         }
 
-                        encoding = content.Substring(0, index);
+                        encoding = content.Substring(position, end - position);
                     }
                 }
+
+                break;
             }
 
             if (!IsSupported(encoding))
