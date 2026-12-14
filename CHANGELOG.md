@@ -2,6 +2,8 @@
 
 Released on tbd.
 
+- Fixed `CssTokenizer` overflowing the stack on selectors with repeated `.` or `/**/` comments and accepting comments between `.` and class names (#1453) @nphungthinh2601
+
 # 1.11.1
 
 Released on Sunday, December 6 2026.
