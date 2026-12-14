@@ -66,7 +66,7 @@
                 else if (_offset < 0)
                 {
                     b = "-";
-                    c = (-(Int64)_offset).ToString();
+                    c = (-_offset).ToString();
                 }
 
                 // The of-clause decides which siblings are counted at all, so a serialization
@@ -102,7 +102,7 @@
         /// </summary>
         protected Boolean IsPosition(Int32 k)
         {
-            var diff = (Int64)k - _offset;
+            var diff = k - _offset;
             return diff == 0 || (Math.Sign(diff) == Math.Sign(_step) && diff % _step == 0);
         }
 

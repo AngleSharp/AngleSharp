@@ -60,7 +60,10 @@ namespace AngleSharp.Css.Dom
         // Kept apart from MatchOf, whose try block would cost this loop its optimizations
         private Boolean MatchPosition<T>(T nodes, IElement element) where T : INodeListAccessor
         {
+            var step = Step;
+            var n = Math.Sign(step);
             var k = 0;
+            var offset = Offset;
             var length = nodes.Length;
 
             for (var i = 0; i < length; i++)
@@ -71,7 +74,8 @@ namespace AngleSharp.Css.Dom
 
                     if (child == element)
                     {
-                        return IsPosition(k);
+                        var diff = k - offset;
+                        return diff == 0 || (Math.Sign(diff) == n && diff % step == 0);
                     }
                 }
             }
