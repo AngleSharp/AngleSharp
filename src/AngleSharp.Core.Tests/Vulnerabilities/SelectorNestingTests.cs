@@ -91,6 +91,46 @@ public class SelectorNestingTests
         Assert.IsNull(Parse(Nest(":is(", Limit, ":lang(en)")));
     }
 
+    [Test]
+    public void RepeatedDotsDoNotOverflowTheStack()
+    {
+        AssertSyntaxError(new String('.', Depth));
+    }
+
+    [Test]
+    public void RepeatedCommentsDoNotOverflowTheStack()
+    {
+        var comments = String.Concat(Enumerable.Repeat("/**/", Depth));
+        var document = new HtmlParser().ParseDocument("<div><p>x</p></div>");
+
+        var found = RunWithSmallStack(() => document.QuerySelector(comments + "p"));
+
+        Assert.IsNotNull(found);
+        Assert.AreEqual("P", found.NodeName);
+        AssertSyntaxError(comments);
+    }
+
+    [Test]
+    public void CommentBetweenDotAndIdentIsInvalid()
+    {
+        AssertSyntaxError("./**/foo");
+    }
+
+    [Test]
+    public void ClassSelectorHandlesValidAndInvalidStarts()
+    {
+        var document = new HtmlParser().ParseDocument("<div class='foo -bar 1 a:b'></div>");
+
+        Assert.IsNotNull(document.QuerySelector(".foo"));
+        Assert.IsNotNull(document.QuerySelector(".-bar"));
+        Assert.IsNotNull(document.QuerySelector(@".\31 "));
+        Assert.IsNotNull(document.QuerySelector(@".a\:b"));
+        Assert.IsNull(Parse(".-1"));
+        Assert.IsNull(Parse(".-"));
+        Assert.IsNull(Parse(@".\"));
+        Assert.IsNull(Parse("..foo"));
+    }
+
     private static String Nest(String function, Int32 depth, String innermost = "p") =>
         String.Concat(Enumerable.Repeat(function, depth)) + innermost + new String(')', depth);
 
