@@ -238,12 +238,7 @@ namespace AngleSharp.Text
                 break;
             }
 
-            if (!IsSupported(encoding))
-            {
-                return null;
-            }
-
-            return Resolve(encoding);
+            return encoding.Length > 0 && encodings.TryGetValue(encoding, out var result) ? result : null;
         }
 
         /// <summary>
