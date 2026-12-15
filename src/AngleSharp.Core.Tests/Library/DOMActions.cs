@@ -1803,5 +1803,113 @@ namespace AngleSharp.Core.Tests.Library
             Assert.IsTrue(root.Contains(current));
             Assert.IsFalse(current.Contains(root));
         }
+
+        [Test]
+        public void ReplaceChildrenWithDocumentFragmentEmptiesFragmentAndPreventsDualParent()
+        {
+            var document = "<div id=a><p>old</p></div><div id=b></div>".ToHtmlDocument();
+            var a = document.GetElementById("a");
+            var b = document.GetElementById("b");
+            var fragment = document.CreateDocumentFragment();
+            var span = document.CreateElement("span");
+            var iframe = document.CreateElement("iframe");
+            fragment.AppendChild(span);
+            fragment.AppendChild(iframe);
+
+            a.ReplaceChildren(fragment);
+
+            Assert.AreEqual(0, fragment.ChildNodes.Length);
+            Assert.AreEqual(2, a.ChildNodes.Length);
+            Assert.AreSame(a, span.Parent);
+            Assert.AreSame(a, iframe.Parent);
+
+            b.AppendChild(fragment);
+            Assert.AreEqual(0, b.ChildNodes.Length);
+            Assert.AreEqual(2, a.ChildNodes.Length);
+            Assert.AreSame(a, span.Parent);
+        }
+
+        [Test]
+        public void ReplaceChildrenWithNodeFromAnotherParentDetachesFromOldParent()
+        {
+            var document = "<div id=a><span id=s></span></div><div id=b><p>old</p></div>".ToHtmlDocument();
+            var a = document.GetElementById("a");
+            var b = document.GetElementById("b");
+            var s = document.GetElementById("s");
+
+            b.ReplaceChildren(s);
+
+            Assert.AreEqual(0, a.ChildNodes.Length);
+            Assert.AreEqual(1, b.ChildNodes.Length);
+            Assert.AreSame(b, s.Parent);
+        }
+
+        [Test]
+        public void DocumentMutationMethodsWithMultipleNodesDoNotThrow()
+        {
+            var document = "<html><body></body></html>".ToHtmlDocument();
+            var c1 = document.CreateComment("1");
+            var c2 = document.CreateComment("2");
+            var c3 = document.CreateComment("3");
+            var c4 = document.CreateComment("4");
+
+            Assert.DoesNotThrow(() => document.Append(c1, c2));
+            Assert.AreSame(c2, document.LastChild);
+            Assert.AreSame(c1, c2.PreviousSibling);
+
+            Assert.DoesNotThrow(() => document.Prepend(c3, c4));
+            Assert.AreSame(c3, document.FirstChild);
+            Assert.AreSame(c4, c3.NextSibling);
+
+            var r1 = document.CreateComment("r1");
+            var r2 = document.CreateComment("r2");
+            Assert.DoesNotThrow(() => document.ReplaceChildren(r1, r2));
+            Assert.AreEqual(2, document.ChildNodes.Length);
+            Assert.AreSame(r1, document.ChildNodes[0]);
+            Assert.AreSame(r2, document.ChildNodes[1]);
+            Assert.AreSame(document, r1.Owner);
+            Assert.AreSame(document, r2.Owner);
+        }
+
+        [Test]
+        public void ReplaceChildWithDocumentFragmentRecordsAddedNodesAndPreviousSibling()
+        {
+            var document = "<div id=host><b id=prev></b><i id=target></i><u id=next></u></div>".ToHtmlDocument();
+            var host = document.GetElementById("host");
+            var prev = document.GetElementById("prev");
+            var target = document.GetElementById("target");
+            var next = document.GetElementById("next");
+            var fragment = document.CreateDocumentFragment();
+            var s1 = document.CreateElement("span");
+            var s2 = document.CreateElement("em");
+            fragment.AppendChild(s1);
+            fragment.AppendChild(s2);
+
+            IMutationRecord captured = null;
+            var observer = new MutationObserver((records, _) =>
+            {
+                if (records.Length > 0)
+                {
+                    captured = records[0];
+                }
+            });
+            observer.Connect(host, childList: true);
+
+            host.ReplaceChild(fragment, target);
+            var records = observer.Flush().ToArray();
+            if (captured is null && records.Length > 0)
+            {
+                captured = records[0];
+            }
+
+            Assert.IsNotNull(captured);
+            Assert.AreEqual(2, captured.Added.Length);
+            Assert.AreSame(s1, captured.Added[0]);
+            Assert.AreSame(s2, captured.Added[1]);
+            Assert.AreEqual(1, captured.Removed.Length);
+            Assert.AreSame(target, captured.Removed[0]);
+            Assert.AreSame(prev, captured.PreviousSibling);
+            Assert.AreSame(next, captured.NextSibling);
+        }
     }
 }
