@@ -3,6 +3,7 @@ namespace AngleSharp.Css.Dom
     using AngleSharp.Css.Parser;
     using AngleSharp.Dom;
     using System;
+    using System.Buffers;
     using System.Collections.Generic;
     using System.Linq;
 
@@ -176,27 +177,132 @@ namespace AngleSharp.Css.Dom
 
         #region Helpers
 
-        private Boolean MatchCascade(Int32 pos, IElement element, IElement? scope)
+        private Boolean MatchCascade(Int32 startPos, IElement element, IElement? scope)
         {
-            var combinatorSelector = _combinators[pos];
+            if (startPos == 0)
+            {
+                return MatchSingleCascade(element, scope);
+            }
+
+            var cursors = ArrayPool<CombinatorCursor>.Shared.Rent(startPos + 1);
+            var minPos = startPos;
+
+            try
+            {
+                cursors[startPos] = new CombinatorCursor(_combinators[startPos].Kind, element);
+                var pos = startPos;
+                var returning = false;
+
+                while (true)
+                {
+                    var combinatorSelector = _combinators[pos];
+
+                    if (returning)
+                    {
+                        if (!combinatorSelector.ContainsHas || combinatorSelector.Selector.Match(cursors[pos].Current, scope))
+                        {
+                            if (pos == startPos)
+                            {
+                                return true;
+                            }
+
+                            pos++;
+                            continue;
+                        }
+
+                        returning = false;
+                    }
+
+                    if (!cursors[pos].MoveNext())
+                    {
+                        if (pos == startPos)
+                        {
+                            return false;
+                        }
+
+                        pos++;
+                        continue;
+                    }
+
+                    var newElement = cursors[pos].Current;
+
+                    // the shadow host is featureless within its shadow tree: only :host selectors match it,
+                    // and nothing beyond it can be reached (except by :host-context)
+                    if (cursors[pos].IsShadowHost && (pos != 0 || !combinatorSelector.Selector.Text.StartsWith(":host", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    if (combinatorSelector.ContainsHas)
+                    {
+                        if (pos == 0)
+                        {
+                            if (combinatorSelector.Selector.Match(newElement, scope))
+                            {
+                                returning = true;
+                                pos++;
+                            }
+                        }
+                        else
+                        {
+                            pos--;
+
+                            if (pos < minPos)
+                            {
+                                minPos = pos;
+                            }
+
+                            cursors[pos] = new CombinatorCursor(_combinators[pos].Kind, newElement);
+                        }
+                    }
+                    else if (combinatorSelector.Selector.Match(newElement, scope))
+                    {
+                        if (pos == 0)
+                        {
+                            if (!ContainsHas)
+                            {
+                                return true;
+                            }
+
+                            returning = true;
+                            pos++;
+                        }
+                        else
+                        {
+                            pos--;
+
+                            if (pos < minPos)
+                            {
+                                minPos = pos;
+                            }
+
+                            cursors[pos] = new CombinatorCursor(_combinators[pos].Kind, newElement);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Array.Clear(cursors, minPos, startPos - minPos + 1);
+                ArrayPool<CombinatorCursor>.Shared.Return(cursors, clearArray: false);
+            }
+        }
+
+        private Boolean MatchSingleCascade(IElement element, IElement? scope)
+        {
+            var combinatorSelector = _combinators[0];
             var cursor = new CombinatorCursor(combinatorSelector.Kind, element);
 
             while (cursor.MoveNext())
             {
-                var newElement = cursor.Current;
-
                 // the shadow host is featureless within its shadow tree: only :host selectors match it,
                 // and nothing beyond it can be reached (except by :host-context)
-                if (cursor.IsShadowHost && (pos != 0 || !combinatorSelector.Selector.Text.StartsWith(":host", StringComparison.OrdinalIgnoreCase)))
+                if (cursor.IsShadowHost && !combinatorSelector.Selector.Text.StartsWith(":host", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
-                var matched = combinatorSelector.ContainsHas
-                    ? (pos == 0 || MatchCascade(pos - 1, newElement, scope)) && combinatorSelector.Selector.Match(newElement, scope)
-                    : combinatorSelector.Selector.Match(newElement, scope) && (pos == 0 || MatchCascade(pos - 1, newElement, scope));
-
-                if (matched)
+                if (combinatorSelector.Selector.Match(cursor.Current, scope))
                 {
                     return true;
                 }

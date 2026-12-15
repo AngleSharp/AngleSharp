@@ -77,6 +77,32 @@ namespace AngleSharp.Core.Tests.Css
             Assert.AreEqual(expected, selector?.Text);
         }
 
+        [TestCase("*|*", "\\*|*")]
+        [TestCase("|div", "div")]
+        [TestCase("a|b", "a|b")]
+        [TestCase("a|*", "a|*")]
+        [TestCase("a|b > c|d", "a|b>c|d")]
+        [TestCase("*|* > *|*", "\\*|*>\\*|*")]
+        [TestCase("a|b c|d", "a|b c|d")]
+        [TestCase("a|b |*", "a|b |*")]
+        [TestCase("a|b > |c", "a|b>|c")]
+        [TestCase("a|b, c|d", "a|b, c|d")]
+        [TestCase("|a > |b", "a>|b")]
+        [TestCase("*|*[a|foo=\"bar\"]", "\\*|*[a|foo=\"bar\"]")]
+        [TestCase("*|*|*", null)]
+        [TestCase("a|b|c", null)]
+        [TestCase("|a|b", null)]
+        [TestCase("*|a|b", null)]
+        [TestCase("a|b.foo|c", null)]
+        [TestCase(".foo|bar", null)]
+        [TestCase("a| |b", null)]
+        public void ParseSelector_WithNamespacePrefixes_AllowsAtMostOnePerCompound(String text, String expected)
+        {
+            var selector = new CssSelectorParser().ParseSelector(text);
+
+            Assert.AreEqual(expected, selector?.Text);
+        }
+
         [TestCase("p:NOT(.a)", ":not(.a)")]
         [TestCase("p:Is(.b)", ":is(.b)")]
         [TestCase("p:nth-CHILD(1)", ":nth-child(0n+1)")]

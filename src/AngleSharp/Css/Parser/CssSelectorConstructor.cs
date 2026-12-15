@@ -102,6 +102,7 @@ namespace AngleSharp.Css.Parser
         private Boolean _valid = true;
         private Boolean _nested;
         private Boolean _ready = true;
+        private Boolean _hasNamespace;
         private FunctionState? _function;
         private Boolean _invoked = invoked;
         private Boolean _forgiving = forgiving;
@@ -521,6 +522,8 @@ namespace AngleSharp.Css.Parser
 
                 _temp = null;
             }
+
+            _hasNamespace = false;
         }
 
         private void Insert(ISelector selector)
@@ -544,6 +547,11 @@ namespace AngleSharp.Css.Parser
                     var combinator = GetCombinator();
                     _complex.AppendSelector(_temp, combinator);
                     _temp = selector;
+
+                    if (combinator != CssCombinator.Namespace)
+                    {
+                        _hasNamespace = false;
+                    }
                 }
             }
             else
@@ -625,7 +633,16 @@ namespace AngleSharp.Css.Parser
                         Insert(new TypeSelector(String.Empty));
                     }
 
-                    Insert(CssCombinator.Namespace);
+                    if (_hasNamespace || (_temp is not null && _temp is not TypeSelector && _temp is not AllSelector))
+                    {
+                        _valid = false;
+                    }
+                    else
+                    {
+                        Insert(CssCombinator.Namespace);
+                        _hasNamespace = true;
+                    }
+
                     _ready = false;
                     break;
 

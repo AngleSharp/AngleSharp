@@ -130,5 +130,18 @@ namespace AngleSharp.Core.Tests.Css
 
             Assert.AreEqual(expected, p.Matches(selector));
         }
+
+        [Test]
+        public void ComplexSelectorWithDeferredHasBacktracksAcrossAncestors()
+        {
+            var document = "<div><section id=outer><em></em><section id=inner><p id=target></p></section></section></div>".ToHtmlDocument();
+            var target = document.GetElementById("target")!;
+
+            Assert.IsTrue(target.Matches("div section:has(em) p"));
+            Assert.IsFalse(target.Matches("div section:has(strong) p"));
+            Assert.IsTrue(target.Matches("div:has(section#outer) section:has(em) p"));
+            Assert.IsFalse(target.Matches("div:has(strong) section:has(em) p"));
+            Assert.IsFalse(target.Matches("span section:has(em) p"));
+        }
     }
 }

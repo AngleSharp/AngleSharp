@@ -146,6 +146,58 @@ public class SelectorNestingTests
         Assert.IsNull(Parse("..foo"));
     }
 
+    [Test]
+    public void RepeatedNamespaceChainIsInvalidAndDoesNotOverflowStack()
+    {
+        var selector = String.Concat(Enumerable.Repeat("*|", Depth)) + "*";
+
+        AssertSyntaxError(selector);
+    }
+
+    [Test]
+    public void LongChildCombinatorChainDoesNotOverflowStack()
+    {
+        const Int32 chainLength = 5000;
+        var document = new HtmlParser().ParseDocument("<div></div>");
+        var current = document.QuerySelector("div")!;
+
+        for (var i = 0; i < chainLength; i++)
+        {
+            var child = document.CreateElement("div");
+            current.AppendChild(child);
+            current = child;
+        }
+
+        var matching = String.Join(">", Enumerable.Repeat("div", chainLength + 1));
+        var nonMatching = "span>" + String.Join(">", Enumerable.Repeat("div", chainLength));
+
+        Assert.IsTrue(RunWithSmallStack(() => current.Matches(matching)));
+        Assert.IsFalse(RunWithSmallStack(() => current.Matches(nonMatching)));
+    }
+
+    [Test]
+    public void LongAdjacentSiblingCombinatorChainDoesNotOverflowStack()
+    {
+        const Int32 chainLength = 5000;
+        var markup = "<div>" + String.Concat(Enumerable.Repeat("<p></p>", chainLength + 1)) + "</div>";
+        var document = new HtmlParser().ParseDocument(markup);
+        var last = document.QuerySelector("div")!.LastElementChild!;
+        var selector = String.Join("+", Enumerable.Repeat("p", chainLength + 1));
+
+        Assert.IsTrue(RunWithSmallStack(() => last.Matches(selector)));
+    }
+
+    [Test]
+    public void LongColumnCombinatorChainDoesNotOverflowStack()
+    {
+        const Int32 chainLength = 5000;
+        var document = new HtmlParser().ParseDocument("<table><tr><td>x</td></tr></table>");
+        var cell = document.QuerySelector("td")!;
+        var selector = String.Join("||", Enumerable.Repeat("td", chainLength + 1));
+
+        Assert.IsTrue(RunWithSmallStack(() => cell.Matches(selector)));
+    }
+
     private static String Nest(String function, Int32 depth, String innermost = "p") =>
         String.Concat(Enumerable.Repeat(function, depth)) + innermost + new String(')', depth);
 
