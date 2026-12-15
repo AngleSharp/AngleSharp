@@ -101,13 +101,16 @@ namespace AngleSharp.Io
         /// <param name="request">The request data.</param>
         /// <param name="originator">The request's originator.</param>
         /// <returns>The active download.</returns>
-        protected virtual IDownload DownloadAsync(Request request, INode? originator)
+        protected virtual IDownload DownloadAsync(Request request, INode? originator) =>
+            DownloadAsync(request, originator, omitCookies: false, manualRedirect: false);
+
+        internal IDownload DownloadAsync(Request request, INode? originator, Boolean omitCookies, Boolean manualRedirect)
         {
             var cancel = new CancellationTokenSource();
 
             if (_filter.Invoke(request))
             {
-                var task = LoadAsync(request, cancel.Token);
+                var task = LoadAsync(request, cancel.Token, omitCookies, manualRedirect);
                 var download = new Download(task, cancel, request.Address!, originator);
                 Add(download);
                 task.ContinueWith(_ => Remove(download));
@@ -140,7 +143,10 @@ namespace AngleSharp.Io
         /// <returns>
         /// The task which will eventually return the response.
         /// </returns>
-        protected async Task<IResponse> LoadAsync(Request request, CancellationToken cancel)
+        protected Task<IResponse> LoadAsync(Request request, CancellationToken cancel) =>
+            LoadAsync(request, cancel, omitCookies: false, manualRedirect: false);
+
+        private async Task<IResponse> LoadAsync(Request request, CancellationToken cancel, Boolean omitCookies, Boolean manualRedirect)
         {
             var requesters = _context.GetServices<IRequester>();
             var response = default(IResponse);
@@ -148,7 +154,11 @@ namespace AngleSharp.Io
 
             while (true)
             {
-                AppendCookieTo(request);
+                if (!omitCookies)
+                {
+                    AppendCookieTo(request);
+                }
+
                 var requester = default(IRequester);
 
                 foreach (var candidate in requesters)
@@ -173,13 +183,18 @@ namespace AngleSharp.Io
                 response = await requester.RequestAsync(request, cancel).ConfigureAwait(false);
                 _context.Fire(new RequestEvent(request, response));
 
-                if (response is null || !response.StatusCode.IsRedirected() || redirectCount >= MaxRedirects)
+                if (response is null || manualRedirect || !response.StatusCode.IsRedirected() || redirectCount >= MaxRedirects)
                 {
                     return response!;
                 }
 
                 redirectCount++;
-                ExtractCookieFrom(response);
+
+                if (!omitCookies)
+                {
+                    ExtractCookieFrom(response);
+                }
+
                 request = CreateNewRequest(request, response);
             }
         }

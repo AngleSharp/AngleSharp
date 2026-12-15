@@ -84,6 +84,112 @@ namespace AngleSharp.Core.Tests.Library
             return response;
         }
 
+        [Test]
+        public async Task ResourceLoaderRespectsOmitCredentialsBlockCookiesAndManualRedirect()
+        {
+            var seenRequests = new List<Request>();
+            var redirect = Redirect(HttpStatusCode.Redirect, "https://origin.test/a", "https://origin.test/b");
+            var final = Page("https://origin.test/b", "ok");
+            var requester = new CapturingRequester(seenRequests, redirect, final, Page("https://origin.test/c", "c"), Page("https://origin.test/d", "d"));
+            var cookies = new MemoryCookieProvider();
+            cookies.SetCookie(Url.Create("https://origin.test/"), "sid=secret");
+            var config = Configuration.Default.With(requester).With(cookies).WithDefaultLoader(new LoaderOptions { IsResourceLoadingEnabled = true });
+            var context = BrowsingContext.New(config);
+            var doc = await context.OpenAsync(req => req.Address("https://origin.test/").Content("<div></div>"));
+            var loader = context.GetService<IResourceLoader>();
+
+            // 1. IsManualRedirectDesired returns the 302 without following it
+            var manualReq = new ResourceRequest(doc.Body, Url.Create("https://origin.test/a")) { IsManualRedirectDesired = true };
+            using var manualResp = await loader.FetchAsync(manualReq).Task;
+            Assert.AreEqual(HttpStatusCode.Redirect, manualResp.StatusCode);
+            Assert.AreEqual(1, seenRequests.Count);
+
+            // 2. IsCredentialOmitted omits Cookie header
+            var anonReq = new ResourceRequest(doc.Body, Url.Create("https://origin.test/c")) { IsCredentialOmitted = true };
+            using var anonResp = await loader.FetchAsync(anonReq).Task;
+            Assert.IsFalse(seenRequests[1].Headers.ContainsKey(HeaderNames.Cookie));
+
+            // 3. IsCookieBlocked omits Cookie header
+            var blockedReq = new ResourceRequest(doc.Body, Url.Create("https://origin.test/d")) { IsCookieBlocked = true };
+            using var blockedResp = await loader.FetchAsync(blockedReq).Task;
+            Assert.IsFalse(seenRequests[2].Headers.ContainsKey(HeaderNames.Cookie));
+        }
+
+        [Test]
+        public async Task CorsRedirectFromSameOriginToCrossOriginOmitsCredentialsForAnonymous()
+        {
+            var seenRequests = new List<Request>();
+            var hop1 = Redirect(HttpStatusCode.Redirect, "https://origin.test/start.js", "https://cdn.other.test/final.js");
+            var hop2 = Page("https://cdn.other.test/final.js", "console.log(1);");
+            var requester = new CapturingRequester(seenRequests, hop1, hop2);
+            var cookies = new MemoryCookieProvider();
+            cookies.SetCookie(Url.Create("https://origin.test/"), "a=1");
+            cookies.SetCookie(Url.Create("https://cdn.other.test/"), "secret=leak");
+            var config = Configuration.Default.With(requester).With(cookies).WithDefaultLoader(new LoaderOptions { IsResourceLoadingEnabled = true });
+            var context = BrowsingContext.New(config);
+            var doc = await context.OpenAsync(req => req.Address("https://origin.test/").Content("<div></div>"));
+            var loader = context.GetService<IResourceLoader>();
+
+            var cors = new CorsRequest(new ResourceRequest(doc.Body, Url.Create("https://origin.test/start.js")))
+            {
+                Setting = CorsSetting.Anonymous,
+                Behavior = OriginBehavior.Taint,
+            };
+
+            using var resp = await loader.FetchWithCorsAsync(cors).Task;
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+            Assert.AreEqual(2, seenRequests.Count);
+            Assert.AreEqual("https://cdn.other.test/final.js", seenRequests[1].Address.Href);
+            Assert.IsFalse(seenRequests[1].Headers.ContainsKey(HeaderNames.Cookie), "Anonymous cross-origin redirect must omit cookies");
+        }
+
+        [Test]
+        public async Task CorsRedirectSameOriginToSameOriginKeepsSameOriginCredentials()
+        {
+            var seenRequests = new List<Request>();
+            var hop1 = Redirect(HttpStatusCode.Redirect, "https://origin.test/start.js", "/moved.js");
+            var hop2 = Page("https://origin.test/moved.js", "console.log(2);");
+            var requester = new CapturingRequester(seenRequests, hop1, hop2);
+            var cookies = new MemoryCookieProvider();
+            cookies.SetCookie(Url.Create("https://origin.test/"), "a=1");
+            var config = Configuration.Default.With(requester).With(cookies).WithDefaultLoader(new LoaderOptions { IsResourceLoadingEnabled = true });
+            var context = BrowsingContext.New(config);
+            var doc = await context.OpenAsync(req => req.Address("https://origin.test/").Content("<div></div>"));
+            var loader = context.GetService<IResourceLoader>();
+
+            var cors = new CorsRequest(new ResourceRequest(doc.Body, Url.Create("https://origin.test/start.js")))
+            {
+                Setting = CorsSetting.Anonymous,
+                Behavior = OriginBehavior.Taint,
+            };
+
+            using var resp = await loader.FetchWithCorsAsync(cors).Task;
+            Assert.AreEqual(HttpStatusCode.OK, resp.StatusCode);
+            Assert.AreEqual(2, seenRequests.Count);
+            Assert.AreEqual("https://origin.test/moved.js", seenRequests[1].Address.Href);
+            Assert.IsTrue(seenRequests[1].Headers.ContainsKey(HeaderNames.Cookie));
+        }
+
+        private sealed class CapturingRequester : BaseRequester
+        {
+            private readonly List<Request> _seen;
+            private readonly Queue<RecordingResponse> _answers;
+
+            public CapturingRequester(List<Request> seen, params RecordingResponse[] answers)
+            {
+                _seen = seen;
+                _answers = new Queue<RecordingResponse>(answers);
+            }
+
+            public override Boolean SupportsProtocol(String protocol) => true;
+
+            protected override Task<IResponse> PerformRequestAsync(Request request, CancellationToken cancel)
+            {
+                _seen.Add(request);
+                return Task.FromResult<IResponse>(_answers.Dequeue());
+            }
+        }
+
         private sealed class RecordingResponse : IResponse
         {
             public RecordingResponse(HttpStatusCode status, String address, String content)

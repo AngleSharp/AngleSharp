@@ -2,6 +2,7 @@
 
 Released on tbd.
 
+- Fixed inverted CORS redirect origin check in `RequesterExtensions` and honored `IsCredentialOmitted`, `IsCookieBlocked`, and `IsManualRedirectDesired` in `DefaultResourceLoader` @nphungthinh2601
 - Improved performance of `TextEncoding.Parse` to scan iteratively in linear time instead of recursing and allocating quadratically (#1452) @nphungthinh2601
 - Fixed `:nth-child()` and related `:nth-*` selectors overflowing on out-of-bounds `An+B` values instead of rejecting them (#1454) @nphungthinh2601
 

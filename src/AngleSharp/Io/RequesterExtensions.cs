@@ -69,7 +69,7 @@ namespace AngleSharp.Io
 
         #region Fetching
 
-        private static IDownload FetchFromSameOriginAsync(this IResourceLoader loader, Url url, CorsRequest cors)
+        private static IDownload FetchFromSameOriginAsync(this IResourceLoader loader, Url url, CorsRequest cors, Int32 redirectCount = 0)
         {
             var request = cors.Request;
             var download = loader.FetchAsync(new ResourceRequest(request.Source, url)
@@ -80,13 +80,21 @@ namespace AngleSharp.Io
 
             return download.Wrap(response =>
             {
-                if (response.IsRedirected())
-                {
-                    url.Href = response.Headers.GetOrDefault(HeaderNames.Location, url.Href);
+                var maxRedirects = (loader as BaseLoader)?.MaxRedirects ?? 50;
 
-                    return request.Origin.Is(url.Origin) ?
-                        loader.FetchWithCorsAsync(cors.RedirectTo(url)) :
-                        loader.FetchFromSameOriginAsync(url, cors);
+                if (response.IsRedirected() && redirectCount < maxRedirects)
+                {
+                    var location = response.Headers.GetOrDefault(HeaderNames.Location, String.Empty);
+
+                    if (!String.IsNullOrEmpty(location))
+                    {
+                        var nextUrl = new Url(url, location);
+                        response.Dispose();
+
+                        return request.Origin.Is(nextUrl.Origin) ?
+                            loader.FetchFromSameOriginAsync(nextUrl, cors, redirectCount + 1) :
+                            loader.FetchWithCorsAsync(cors.RedirectTo(nextUrl));
+                    }
                 }
 
                 return cors.CheckIntegrity(download);

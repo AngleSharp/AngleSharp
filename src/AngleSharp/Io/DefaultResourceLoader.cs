@@ -43,14 +43,21 @@ namespace AngleSharp.Io
                 },
             };
 
-            var cookie = GetCookie(request.Target);
+            var omitCookies = request.IsCredentialOmitted || request.IsCookieBlocked;
 
-            if (cookie != null)
+            if (!omitCookies)
             {
-                data.Headers[HeaderNames.Cookie] = cookie;
+                var cookie = GetCookie(request.Target);
+
+                if (cookie != null)
+                {
+                    data.Headers[HeaderNames.Cookie] = cookie;
+                }
             }
 
-            return DownloadAsync(data, request.Source);
+            return omitCookies || request.IsManualRedirectDesired
+                ? DownloadAsync(data, request.Source, omitCookies, request.IsManualRedirectDesired)
+                : DownloadAsync(data, request.Source);
         }
 
         #endregion
