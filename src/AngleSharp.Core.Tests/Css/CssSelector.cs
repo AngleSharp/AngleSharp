@@ -1862,5 +1862,81 @@ nav h1, nav h2, nav h3, nav h4, nav h5, nav h6";
 
             Assert.AreEqual(count, result.Length);
         }
+
+        [TestCase("td:nth-child(-n-2147483647)")]
+        [TestCase("td:nth-last-child(-n-2147483647)")]
+        [TestCase("td:nth-of-type(-n-2147483647)")]
+        [TestCase("td:nth-last-of-type(-n-2147483647)")]
+        [TestCase("td:nth-column(-n-2147483647)")]
+        [TestCase("td:nth-last-column(-n-2147483647)")]
+        [TestCase("td:nth-child(-n-2147483647 of td)")]
+        [TestCase("td:nth-last-child(-n-2147483647 of td)")]
+        [TestCase("td:nth-child(-2n-2147483647)")]
+        [TestCase("td:nth-child(-1n-2147483648)")]
+        [TestCase("td:nth-child(-2147483648)")]
+        [TestCase("td:nth-child(2147483647)")]
+        [TestCase("td:nth-child(2147483647n)")]
+        [TestCase("td:nth-child(-2147483648n)")]
+        [TestCase("td:nth-child(2n - 2147483647)")]
+        [TestCase("td:nth-child(2n + 2147483647)")]
+        [TestCase("td:nth-child(-n- 2147483647)")]
+        [TestCase("td:nth-child(2147483647 of td)")]
+        [TestCase("td:nth-child(-2147483647 of td)")]
+        [TestCase("td:nth-child(2147483647n of td)")]
+        [TestCase("td:nth-child(2147483648 of td)")]
+        public void NthSelectorsWithOutOfBoundsValuesAreRejected(String query)
+        {
+            var parser = new CssSelectorParser();
+            var document = "<table><tr><td>1</td><td>2</td></tr></table>".ToHtmlDocument();
+
+            Assert.IsNull(parser.ParseSelector(query));
+
+            var error = Assert.Throws<DomException>(() => document.QuerySelectorAll(query));
+            Assert.AreEqual((Int32)DomError.Syntax, error.Code);
+        }
+
+        [Test]
+        public void NthSelectorsEnforceMaxNthValueBoundary()
+        {
+            const Int32 limit = CssSelectorConstructor.MaxNthValue;
+            const Int32 overLimit = limit + 1;
+            var parser = new CssSelectorParser();
+            var document = "<table><tr><td>1</td><td>2</td></tr></table>".ToHtmlDocument();
+
+            Assert.AreEqual(0, RunQuery(document, $"td:nth-child({limit})").Length);
+            Assert.AreEqual(0, RunQuery(document, $"td:nth-child(-{limit})").Length);
+            Assert.AreEqual(1, RunQuery(document, $"td:nth-child({limit}n+1)").Length);
+            Assert.AreEqual(1, RunQuery(document, $"td:nth-child(-{limit}n+1)").Length);
+            Assert.AreEqual(0, RunQuery(document, $"td:nth-child(-n-{limit})").Length);
+            Assert.AreEqual(2, RunQuery(document, $"td:nth-child(n-{limit})").Length);
+            Assert.AreEqual(0, RunQuery(document, $"td:nth-child({limit} of td)").Length);
+
+            var serialized = parser.ParseSelector($":nth-child(-{limit})");
+            Assert.IsNotNull(serialized);
+            Assert.AreEqual($":nth-child(0n-{limit})", serialized.Text);
+
+            var reparsed = parser.ParseSelector(serialized.Text);
+            Assert.IsNotNull(reparsed);
+            Assert.AreEqual(serialized.Text, reparsed.Text);
+
+            foreach (var invalid in new[]
+            {
+                $"td:nth-child({overLimit})",
+                $"td:nth-child(-{overLimit})",
+                $"td:nth-child({overLimit}n)",
+                $"td:nth-child(-{overLimit}n)",
+                $"td:nth-child(-n-{overLimit})",
+                $"td:nth-child(n-{overLimit})",
+                $"td:nth-child({overLimit} of td)",
+                $"td:nth-child(-{overLimit} of td)",
+                $"td:nth-child({overLimit}n of td)",
+            })
+            {
+                Assert.IsNull(parser.ParseSelector(invalid), invalid);
+
+                var error = Assert.Throws<DomException>(() => document.QuerySelectorAll(invalid), invalid);
+                Assert.AreEqual((Int32)DomError.Syntax, error.Code, invalid);
+            }
+        }
     }
 }
