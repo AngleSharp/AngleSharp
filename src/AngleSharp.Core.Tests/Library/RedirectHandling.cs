@@ -6,6 +6,7 @@ namespace AngleSharp.Core.Tests.Library
     using System;
     using System.Collections.Generic;
     using System.IO;
+    using System.Linq;
     using System.Net;
     using System.Text;
     using System.Threading;
@@ -70,6 +71,190 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(2, requester.Requests);
         }
 
+        [Test]
+        public async Task RedirectBlockedByFilterReturnsRedirectUndisposedWithoutFollowing()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "http://a.example/start", "http://blocked.example/secret");
+            var ok = Page("http://blocked.example/secret", "<p>secret</p>");
+            var requester = new ScriptedRequester("http", found, ok);
+            var filteredUrls = new List<String>();
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context, request =>
+            {
+                filteredUrls.Add(request.Address.Href);
+                return request.Address.HostName.Equals("a.example", StringComparison.OrdinalIgnoreCase);
+            });
+
+            var response = await loader.FetchAsync(new DocumentRequest(Url.Create("http://a.example/start"))).Task;
+
+            Assert.AreSame(found, response);
+            Assert.IsFalse(found.IsDisposed);
+            Assert.IsFalse(ok.IsDisposed);
+            Assert.AreEqual(1, requester.Requests);
+            CollectionAssert.AreEqual(
+                new[] { "http://a.example/start", "http://blocked.example/secret" },
+                filteredUrls);
+        }
+
+        [Test]
+        public async Task RedirectAllowedByFilterInvokesFilterForEachHopAndFollows()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "http://a.example/start", "/middle");
+            var moved = Redirect(HttpStatusCode.MovedPermanently, "http://a.example/middle", "http://a.example/end");
+            var ok = Page("http://a.example/end", "<p>end</p>");
+            var requester = new ScriptedRequester("http", found, moved, ok);
+            var filteredUrls = new List<String>();
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context, request =>
+            {
+                filteredUrls.Add(request.Address.Href);
+                return true;
+            });
+
+            var response = await loader.FetchAsync(new DocumentRequest(Url.Create("http://a.example/start"))).Task;
+
+            Assert.AreSame(ok, response);
+            Assert.IsTrue(found.IsDisposed);
+            Assert.IsTrue(moved.IsDisposed);
+            Assert.IsFalse(ok.IsDisposed);
+            Assert.AreEqual(3, requester.Requests);
+            CollectionAssert.AreEqual(
+                new[] { "http://a.example/start", "http://a.example/middle", "http://a.example/end" },
+                filteredUrls);
+        }
+
+        [Test]
+        public async Task CrossOriginRedirectStripsAuthorizationAndProxyAuthorizationHeaders()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "https://a.example/start", "https://b.example/target");
+            var ok = Page("https://b.example/target", "<p>ok</p>");
+            var requester = new ScriptedRequester(new[] { "https" }, found, ok);
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context);
+            var docRequest = new DocumentRequest(Url.Create("https://a.example/start"));
+            docRequest.Headers["authorization"] = "Bearer secret";
+            docRequest.Headers["proxy-authorization"] = "Basic cHJveHk=";
+            docRequest.Headers["X-Custom"] = "keep";
+
+            var response = await loader.FetchAsync(docRequest).Task;
+
+            Assert.AreSame(ok, response);
+            Assert.AreEqual(2, requester.SentRequests.Count);
+            var redirected = requester.SentRequests[1];
+            Assert.IsFalse(redirected.Headers.Keys.Any(k => k.Equals(HeaderNames.Authorization, StringComparison.OrdinalIgnoreCase)));
+            Assert.IsFalse(redirected.Headers.Keys.Any(k => k.Equals(HeaderNames.ProxyAuthorization, StringComparison.OrdinalIgnoreCase)));
+            Assert.AreEqual("keep", redirected.Headers["X-Custom"]);
+        }
+
+        [Test]
+        public async Task HttpsToHttpDowngradeRedirectStripsAuthorizationAndProxyAuthorizationHeaders()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "https://a.example/start", "http://a.example/target");
+            var ok = Page("http://a.example/target", "<p>ok</p>");
+            var requester = new ScriptedRequester(new[] { "https", "http" }, found, ok);
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context);
+            var docRequest = new DocumentRequest(Url.Create("https://a.example/start"));
+            docRequest.Headers[HeaderNames.Authorization] = "Bearer secret";
+            docRequest.Headers[HeaderNames.ProxyAuthorization] = "Basic cHJveHk=";
+
+            var response = await loader.FetchAsync(docRequest).Task;
+
+            Assert.AreSame(ok, response);
+            Assert.AreEqual(2, requester.SentRequests.Count);
+            var redirected = requester.SentRequests[1];
+            Assert.IsFalse(redirected.Headers.Keys.Any(k => k.Equals(HeaderNames.Authorization, StringComparison.OrdinalIgnoreCase)));
+            Assert.IsFalse(redirected.Headers.Keys.Any(k => k.Equals(HeaderNames.ProxyAuthorization, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        [Test]
+        public async Task SameOriginRedirectPreservesAuthorizationAndProxyAuthorizationHeaders()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "https://a.example/start", "/next");
+            var ok = Page("https://a.example/next", "<p>ok</p>");
+            var requester = new ScriptedRequester(new[] { "https" }, found, ok);
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context);
+            var docRequest = new DocumentRequest(Url.Create("https://a.example/start"));
+            docRequest.Headers[HeaderNames.Authorization] = "Bearer secret";
+            docRequest.Headers[HeaderNames.ProxyAuthorization] = "Basic cHJveHk=";
+
+            var response = await loader.FetchAsync(docRequest).Task;
+
+            Assert.AreSame(ok, response);
+            Assert.AreEqual(2, requester.SentRequests.Count);
+            var redirected = requester.SentRequests[1];
+            Assert.AreEqual("Bearer secret", redirected.Headers[HeaderNames.Authorization]);
+            Assert.AreEqual("Basic cHJveHk=", redirected.Headers[HeaderNames.ProxyAuthorization]);
+        }
+
+        [Test]
+        public async Task RedirectStripsLowercaseCookieAndContentTypeHeaders()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "http://a.example/start", "/next");
+            var ok = Page("http://a.example/next", "<p>ok</p>");
+            var requester = new ScriptedRequester("http", found, ok);
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context);
+            var docRequest = new DocumentRequest(Url.Create("http://a.example/start"))
+            {
+                Method = HttpMethod.Post,
+                Body = new MemoryStream(Encoding.UTF8.GetBytes("a=1")),
+            };
+            docRequest.Headers["cookie"] = "session=stale";
+            docRequest.Headers["content-type"] = "application/x-www-form-urlencoded";
+            docRequest.Headers["X-Trace"] = "123";
+
+            var response = await loader.FetchAsync(docRequest).Task;
+
+            Assert.AreSame(ok, response);
+            Assert.AreEqual(2, requester.SentRequests.Count);
+            var redirected = requester.SentRequests[1];
+            Assert.AreEqual(HttpMethod.Get, redirected.Method);
+            Assert.IsFalse(redirected.Headers.Keys.Any(k => k.Equals(HeaderNames.ContentType, StringComparison.OrdinalIgnoreCase)));
+            Assert.IsFalse(redirected.Headers.Any(kv => kv.Key.Equals(HeaderNames.Cookie, StringComparison.OrdinalIgnoreCase) && kv.Value == "session=stale"));
+            Assert.IsTrue(redirected.Headers.ContainsKey("x-trace"));
+        }
+
+        [TestCase(HttpStatusCode.Redirect, null)]
+        [TestCase(HttpStatusCode.MultipleChoices, null)]
+        [TestCase(HttpStatusCode.Redirect, "")]
+        [TestCase(HttpStatusCode.Redirect, "   ")]
+        public async Task RedirectWithoutValidLocationHeaderReturnsResponseUndisposed(HttpStatusCode status, String location)
+        {
+            var redirectResponse = new RecordingResponse(status, "http://a.example/start", "<p>choose</p>");
+
+            if (location is not null)
+            {
+                redirectResponse.Headers[HeaderNames.Location] = location;
+            }
+
+            var requester = new ScriptedRequester("http", redirectResponse);
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context);
+
+            var response = await loader.FetchAsync(new DocumentRequest(Url.Create("http://a.example/start"))).Task;
+
+            Assert.AreSame(redirectResponse, response);
+            Assert.IsFalse(redirectResponse.IsDisposed);
+            Assert.AreEqual(1, requester.Requests);
+        }
+
+        [Test]
+        public async Task RedirectWithInvalidLocationUrlReturnsResponseUndisposed()
+        {
+            var found = Redirect(HttpStatusCode.Redirect, "http://a.example/start", "http://[::1");
+            var requester = new ScriptedRequester("http", found);
+            var context = BrowsingContext.New(Configuration.Default.With(requester));
+            var loader = new DefaultDocumentLoader(context);
+
+            var response = await loader.FetchAsync(new DocumentRequest(Url.Create("http://a.example/start"))).Task;
+
+            Assert.AreSame(found, response);
+            Assert.IsFalse(found.IsDisposed);
+            Assert.AreEqual(1, requester.Requests);
+        }
+
         private static RecordingResponse Redirect(HttpStatusCode status, String address, String location)
         {
             var response = new RecordingResponse(status, address, String.Empty);
@@ -125,22 +310,31 @@ namespace AngleSharp.Core.Tests.Library
         /// </summary>
         private sealed class ScriptedRequester : BaseRequester
         {
-            private readonly String _scheme;
+            private readonly String[] _schemes;
             private readonly Queue<RecordingResponse> _answers;
 
             public ScriptedRequester(String scheme, params RecordingResponse[] answers)
+                : this(new[] { scheme }, answers)
             {
-                _scheme = scheme;
+            }
+
+            public ScriptedRequester(String[] schemes, params RecordingResponse[] answers)
+            {
+                _schemes = schemes;
                 _answers = new Queue<RecordingResponse>(answers);
             }
 
             public Int32 Requests { get; private set; }
 
-            public override Boolean SupportsProtocol(String protocol) => protocol.Equals(_scheme, StringComparison.OrdinalIgnoreCase);
+            public List<Request> SentRequests { get; } = new List<Request>();
+
+            public override Boolean SupportsProtocol(String protocol) =>
+                _schemes.Any(scheme => protocol.Equals(scheme, StringComparison.OrdinalIgnoreCase));
 
             protected override Task<IResponse> PerformRequestAsync(Request request, CancellationToken cancel)
             {
                 Requests++;
+                SentRequests.Add(request);
                 var answer = _answers.Dequeue();
 
                 if (answer is null)

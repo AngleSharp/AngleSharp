@@ -178,9 +178,23 @@ namespace AngleSharp.Io
                     return response!;
                 }
 
-                redirectCount++;
+                if (response.Headers is null ||
+                    !response.Headers.TryGetValue(HeaderNames.Location, out var location) ||
+                    String.IsNullOrWhiteSpace(location))
+                {
+                    return response;
+                }
+
                 ExtractCookieFrom(response);
-                request = CreateNewRequest(request, response);
+                var nextRequest = CreateNewRequest(request, response);
+
+                if (nextRequest.Address.IsInvalid || !_filter.Invoke(nextRequest))
+                {
+                    return response;
+                }
+
+                redirectCount++;
+                request = nextRequest;
             }
         }
 
@@ -194,8 +208,18 @@ namespace AngleSharp.Io
         {
             var method = request.Method;
             var content = request.Content ?? Stream.Null;
-            var headers = new Dictionary<String, String>(request.Headers);
-            var location = response.Headers[HeaderNames.Location];
+            var headers = new Dictionary<String, String>(StringComparer.OrdinalIgnoreCase);
+
+            if (request.Headers is not null)
+            {
+                foreach (var header in request.Headers)
+                {
+                    headers[header.Key] = header.Value;
+                }
+            }
+
+            var location = response.Headers?.GetOrDefault(HeaderNames.Location, String.Empty) ?? String.Empty;
+            var target = new Url(request.Address, location);
 
             if (response.StatusCode == HttpStatusCode.Redirect || response.StatusCode == HttpStatusCode.RedirectMethod)
             {
@@ -210,9 +234,17 @@ namespace AngleSharp.Io
 
             headers.Remove(HeaderNames.Cookie);
 
+            var origin = request.Address?.Origin;
+
+            if (String.IsNullOrEmpty(origin) || !String.Equals(origin, target.Origin, StringComparison.Ordinal))
+            {
+                headers.Remove(HeaderNames.Authorization);
+                headers.Remove(HeaderNames.ProxyAuthorization);
+            }
+
             return new Request
             {
-                Address = new Url(request.Address, location),
+                Address = target,
                 Method = method,
                 Content = content,
                 Headers = headers,
