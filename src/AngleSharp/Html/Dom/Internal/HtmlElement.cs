@@ -560,19 +560,26 @@ namespace AngleSharp.Html.Dom
         {
             get
             {
-                var value = ContentEditable.ToEnum(ContentEditableMode.Inherited);
+                IHtmlElement? current = this;
 
-                if (value != ContentEditableMode.True)
+                while (current is not null)
                 {
-                    if (value == ContentEditableMode.Inherited && ParentElement is IHtmlElement parent)
+                    var value = current.ContentEditable.ToEnum(ContentEditableMode.Inherited);
+
+                    if (value == ContentEditableMode.True)
                     {
-                        return parent.IsContentEditable;
+                        return true;
                     }
 
-                    return false;
+                    if (value != ContentEditableMode.Inherited)
+                    {
+                        return false;
+                    }
+
+                    current = current.ParentElement as IHtmlElement;
                 }
 
-                return true;
+                return false;
             }
         }
 
@@ -771,7 +778,26 @@ namespace AngleSharp.Html.Dom
             return parent as IHtmlFormElement;
         }
 
-        private String? GetDefaultLanguage() => ParentElement is IHtmlElement parent ? parent.Language : Context!.GetLanguage();
+        private String? GetDefaultLanguage()
+        {
+            var last = this;
+            var current = ParentElement;
+
+            while (current is HtmlElement parent)
+            {
+                var lang = parent.GetOwnAttribute(AttributeNames.Lang);
+
+                if (lang is not null)
+                {
+                    return lang;
+                }
+
+                last = parent;
+                current = parent.ParentElement;
+            }
+
+            return current is IHtmlElement htmlParent ? htmlParent.Language : last.Context!.GetLanguage();
+        }
 
         private static String Combine(String? prefix, String localName) => (prefix is not null ? String.Concat(prefix, ":", localName) : localName).ToUpperInvariant();
 

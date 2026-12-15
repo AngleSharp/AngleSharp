@@ -661,24 +661,30 @@ namespace AngleSharp.Dom
         // the node and what is below it in tree order, including what is in shadow trees
         private static IEnumerable<Element> GetElements(Node root)
         {
-            if (root is Element element)
-            {
-                yield return element;
+            var stack = new Stack<Node>();
+            stack.Push(root);
 
-                if (element.ShadowRoot is Node shadow)
+            while (stack.Count > 0)
+            {
+                var current = stack.Pop();
+                var children = current.ChildNodes;
+
+                for (var i = children.Length - 1; i >= 0; i--)
                 {
-                    foreach (var inner in GetElements(shadow))
+                    if (children[i] is Node child)
                     {
-                        yield return inner;
+                        stack.Push(child);
                     }
                 }
-            }
 
-            foreach (var child in root.ChildNodes.OfType<Node>().ToArray())
-            {
-                foreach (var inner in GetElements(child))
+                if (current is Element element)
                 {
-                    yield return inner;
+                    if (element.ShadowRoot is Node shadow)
+                    {
+                        stack.Push(shadow);
+                    }
+
+                    yield return element;
                 }
             }
         }

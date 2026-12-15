@@ -2,10 +2,12 @@ namespace AngleSharp.Core.Tests.Vulnerabilities;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using AngleSharp.Dom;
+using AngleSharp.Html;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
 using NUnit.Framework;
@@ -119,6 +121,107 @@ public class DeepNestingTests
 
         Assert.AreEqual(Depth + 1, count);
         Assert.AreEqual("y", text);
+    }
+
+    [Test]
+    public void ToHtmlOfDeeplyNestedTemplates()
+    {
+        var document = new HtmlParser().ParseDocument(String.Empty);
+        var outermost = (IHtmlTemplateElement)document.CreateElement("template");
+        var current = outermost;
+
+        for (var i = 1; i < Depth; i++)
+        {
+            var next = (IHtmlTemplateElement)document.CreateElement("template");
+            current.Content.AppendChild(document.CreateTextNode("x"));
+            current.Content.AppendChild(next);
+            current = next;
+        }
+
+        current.Content.AppendChild(document.CreateTextNode("y"));
+
+        var expected = String.Concat(Enumerable.Repeat("<template>x", Depth - 1))
+            + "<template>y"
+            + String.Concat(Enumerable.Repeat("</template>", Depth));
+
+        var html = RunWithSmallStack(() => outermost.OuterHtml);
+        Assert.AreEqual(expected, html);
+
+        var formatted = RunWithSmallStack(() =>
+        {
+            using var writer = new StringWriter();
+            outermost.ToHtml(writer, new HtmlMarkupFormatter());
+            return writer.ToString();
+        });
+        Assert.AreEqual(expected, formatted);
+    }
+
+    [Test]
+    public void CustomElementUpgradeOfDeeplyNestedElements()
+    {
+        var constructed = new List<String>();
+        var host = new CountingCustomElementHost(constructed);
+        var context = BrowsingContext.New(Configuration.Default.With<ICustomElementHost>(_ => host));
+        var parser = new HtmlParser(new HtmlParserOptions { MaximumDepth = Int32.MaxValue }, context);
+        var document = parser.ParseDocument("<!DOCTYPE html><body>" + String.Concat(Enumerable.Repeat("<span>", Depth)) + "<my-deep id=\"leaf\"></my-deep>");
+        var registry = document.DefaultView.CustomElements();
+        registry.Define("my-deep", "ctor");
+
+        var root = document.CreateElement("div");
+        var current = root;
+
+        for (var i = 0; i < Depth; i++)
+        {
+            var next = document.CreateElement("span");
+            current.AppendChild(next);
+            current = next;
+        }
+
+        var leaf = document.CreateElement("my-deep-detached");
+        leaf.Id = "detached-leaf";
+        current.AppendChild(leaf);
+
+        registry.Define("my-deep-detached", "ctor-detached");
+        constructed.Clear();
+        RunWithSmallStack(() => registry.Upgrade(root));
+
+        Assert.AreEqual(new[] { "detached-leaf" }, constructed);
+    }
+
+    [Test]
+    public void NamespaceLookupOnDeeplyNestedElements()
+    {
+        var document = ParseNested(maximumDepth: Int32.MaxValue);
+        document.Body.SetAttribute(NamespaceNames.XmlNsUri, "xmlns:foo", "http://example.com/foo");
+        var innermost = document.QuerySelector("i");
+
+        var ns = RunWithSmallStack(() => innermost.LookupNamespaceUri("foo"));
+        var prefix = RunWithSmallStack(() => innermost.LookupPrefix("http://example.com/foo"));
+        var missingNs = RunWithSmallStack(() => innermost.LookupNamespaceUri("bar"));
+        var missingPrefix = RunWithSmallStack(() => innermost.LookupPrefix("http://example.com/bar"));
+
+        Assert.AreEqual("http://example.com/foo", ns);
+        Assert.AreEqual("foo", prefix);
+        Assert.IsNull(missingNs);
+        Assert.IsNull(missingPrefix);
+    }
+
+    [Test]
+    public void IsContentEditableAndLanguageOnDeeplyNestedElements()
+    {
+        var document = ParseNested(maximumDepth: Int32.MaxValue);
+        document.Body.SetAttribute("contenteditable", "true");
+        document.Body.SetAttribute("lang", "fr");
+        var innermost = (IHtmlElement)document.QuerySelector("i");
+
+        Assert.IsTrue(RunWithSmallStack(() => innermost.IsContentEditable));
+        Assert.AreEqual("fr", RunWithSmallStack(() => innermost.Language));
+
+        document.Body.RemoveAttribute("contenteditable");
+        document.Body.RemoveAttribute("lang");
+
+        Assert.IsFalse(RunWithSmallStack(() => innermost.IsContentEditable));
+        Assert.IsNotNull(RunWithSmallStack(() => innermost.Language));
     }
 
     [Test]
@@ -362,5 +465,25 @@ public class DeepNestingTests
         thread.Join();
         error?.Throw();
         return result!;
+    }
+
+    private sealed class CountingCustomElementHost : ICustomElementHost
+    {
+        private readonly List<String> _constructed;
+
+        public CountingCustomElementHost(List<String> constructed) => _constructed = constructed;
+
+        public CustomElementDescription Describe(IDocument document, Object constructor) =>
+            new CustomElementDescription(Array.Empty<String>(), new Dictionary<String, Object>());
+
+        public Boolean Construct(IElement element, CustomElementDefinition definition)
+        {
+            _constructed.Add(element.Id);
+            return true;
+        }
+
+        public void Invoke(IDocument document, IElement element, Object callback, params Object[] arguments)
+        {
+        }
     }
 }

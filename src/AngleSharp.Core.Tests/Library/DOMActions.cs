@@ -1743,6 +1743,83 @@ namespace AngleSharp.Core.Tests.Library
         }
 
         [Test]
+        public void NestedTemplatesCannotCreateCycle()
+        {
+            var document = "<body>".ToHtmlDocument();
+            var outer = (IHtmlTemplateElement)document.CreateElement("template");
+            var middle = (IHtmlTemplateElement)document.CreateElement("template");
+            var inner = (IHtmlTemplateElement)document.CreateElement("template");
+            outer.Content.AppendChild(middle);
+
+            var twoLevelError = Assert.Throws<DomException>(() => middle.Content.AppendChild(outer));
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, twoLevelError.Code);
+            Assert.AreEqual(0, middle.Content.ChildNodes.Length);
+
+            middle.Content.AppendChild(inner);
+
+            var threeLevelError = Assert.Throws<DomException>(() => inner.Content.AppendChild(outer));
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, threeLevelError.Code);
+            Assert.AreEqual(0, inner.Content.ChildNodes.Length);
+
+            var placeholder = document.CreateElement("span");
+            inner.Content.AppendChild(placeholder);
+            var replaceError = Assert.Throws<DomException>(() => inner.Content.ReplaceChild(outer, placeholder));
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, replaceError.Code);
+            Assert.AreSame(inner.Content, placeholder.Parent);
+        }
+
+        [TestCase(ShadowRootMode.Open)]
+        [TestCase(ShadowRootMode.Closed)]
+        public void ShadowHostCannotBeInsertedIntoItsOwnShadowRoot(ShadowRootMode mode)
+        {
+            var document = "<body>".ToHtmlDocument();
+            var host = document.CreateElement("div");
+            var shadow = host.AttachShadow(mode);
+
+            Assert.AreSame(host, shadow.GetAssociatedHost());
+            var error = Assert.Throws<DomException>(() => shadow.AppendChild(host));
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, error.Code);
+            Assert.AreEqual(0, shadow.ChildNodes.Length);
+        }
+
+        [Test]
+        public void ShadowHostAncestorCannotBeInsertedIntoShadowTree()
+        {
+            var document = "<body>".ToHtmlDocument();
+            var outer = document.CreateElement("div");
+            var host = document.CreateElement("div");
+            var inner = document.CreateElement("span");
+            outer.AppendChild(host);
+            var shadow = host.AttachShadow(ShadowRootMode.Open);
+            shadow.AppendChild(inner);
+
+            var directError = Assert.Throws<DomException>(() => shadow.AppendChild(outer));
+            var nestedError = Assert.Throws<DomException>(() => inner.AppendChild(outer));
+            var replaceError = Assert.Throws<DomException>(() => shadow.ReplaceChild(outer, inner));
+
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, directError.Code);
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, nestedError.Code);
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, replaceError.Code);
+            Assert.AreSame(shadow, inner.Parent);
+            Assert.AreEqual(0, inner.ChildNodes.Length);
+        }
+
+        [Test]
+        public void MixedTemplateAndShadowTreeCannotCreateCycle()
+        {
+            var document = "<body>".ToHtmlDocument();
+            var template = (IHtmlTemplateElement)document.CreateElement("template");
+            var host = document.CreateElement("div");
+            template.Content.AppendChild(host);
+            var shadow = host.AttachShadow(ShadowRootMode.Open);
+
+            var error = Assert.Throws<DomException>(() => shadow.AppendChild(template));
+
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, error.Code);
+            Assert.AreEqual(0, shadow.ChildNodes.Length);
+        }
+
+        [Test]
         public void ChildlessNodeInsertedWithinTemplateContents()
         {
             var document = "<body>".ToHtmlDocument();

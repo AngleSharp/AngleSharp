@@ -370,9 +370,17 @@ namespace AngleSharp.Dom
         /// <returns>The host object or null.</returns>
         public static INode? GetAssociatedHost(this INode node)
         {
-            // Only a template's contents have a host, and those are always created by
-            // HtmlTemplateElement, so any other IDocumentFragment has none.
-            return (node as DocumentFragment)?.TemplateHost;
+            if (node is DocumentFragment fragment)
+            {
+                return fragment.TemplateHost;
+            }
+
+            if (node is IShadowRoot shadow)
+            {
+                return shadow.Host;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -387,27 +395,27 @@ namespace AngleSharp.Dom
         /// </returns>
         public static Boolean IsHostIncludingInclusiveAncestor(this INode parent, INode node)
         {
-            // A node without children is only an inclusive ancestor of itself, and only a template
-            // hosts another tree (its contents), so for any other childless node - such as every
-            // freshly created one - both walks up from node below are wasted
-            if (!parent.HasChildNodes && parent is not HtmlTemplateElement)
+            // A node without children is only an inclusive ancestor of itself unless it hosts
+            // another tree (a template's contents or an attached shadow root), so for any other
+            // childless node - such as every freshly created one - walking up from node is wasted.
+            if (!parent.HasChildNodes && parent is not HtmlTemplateElement && parent is not IElement { ShadowRoot: not null })
             {
                 return parent == node;
             }
 
-            if (!parent.IsInclusiveAncestorOf(node))
-            {
-                var host = node.GetRoot().GetAssociatedHost();
+            var current = node;
 
-                if (host is not null)
+            while (current is not null)
+            {
+                if (parent.IsInclusiveAncestorOf(current))
                 {
-                    return parent.IsInclusiveAncestorOf(host);
+                    return true;
                 }
 
-                return false;
+                current = current.GetRoot().GetAssociatedHost();
             }
 
-            return true;
+            return false;
         }
 
         /// <summary>

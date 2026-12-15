@@ -730,6 +730,13 @@ namespace AngleSharp.Dom
             return sum < MaximumTreeHookCount ? (Byte)sum : MaximumTreeHookCount;
         }
 
+        private readonly struct HtmlTemplateFrame(INode node, INode root, Boolean selfClosing)
+        {
+            public readonly INode Node = node;
+            public readonly INode Root = root;
+            public readonly Boolean SelfClosing = selfClosing;
+        }
+
         /// <inheritdoc />
         public void ToHtml(TextWriter writer, IMarkupFormatter formatter)
         {
@@ -743,19 +750,21 @@ namespace AngleSharp.Dom
             }
 #endif
 
-            var end = ParentElement;
+            INode root = this;
+            INode? current = this;
+            Stack<HtmlTemplateFrame>? frames = null;
 
-            foreach (var node in this.GetDescendantsAndSelf())
+            while (current is not null)
             {
-                if (node is IComment comment)
+                if (current is IComment comment)
                 {
                     writer.Write(formatter.Comment(comment));
                 }
-                else if (node is IProcessingInstruction processingInstruction)
+                else if (current is IProcessingInstruction processingInstruction)
                 {
                     writer.Write(formatter.Processing(processingInstruction));
                 }
-                else if (node is ICharacterData characterData)
+                else if (current is ICharacterData characterData)
                 {
                     if (characterData.Parent?.Flags.HasFlag(NodeFlags.LiteralText) ?? false)
                     {
@@ -766,11 +775,11 @@ namespace AngleSharp.Dom
                         writer.Write(formatter.Text(characterData));
                     }
                 }
-                else if (node is IDocumentType docType)
+                else if (current is IDocumentType docType)
                 {
                     writer.Write(formatter.Doctype(docType));
                 }
-                else if (node is IElement element)
+                else if (current is IElement element)
                 {
                     var flags = element.Flags;
                     var selfClosing = flags.HasFlag(NodeFlags.SelfClosing);
@@ -781,27 +790,67 @@ namespace AngleSharp.Dom
                         writer.Write(Symbols.LineFeed);
                     }
 
-                    if (element is Html.Dom.IHtmlTemplateElement template)
+                    if (element is Html.Dom.IHtmlTemplateElement template && template.Content.HasChildNodes)
                     {
-                        template.Content.ToHtml(writer, formatter);
+                        frames ??= new Stack<HtmlTemplateFrame>();
+                        frames.Push(new HtmlTemplateFrame(current, root, selfClosing));
+                        root = template.Content;
+                        current = template.Content.FirstChild;
+                        continue;
                     }
 
-                    if (!node.HasChildNodes)
+                    if (!current.HasChildNodes)
                     {
                         writer.Write(formatter.CloseTag(element, selfClosing));
                     }
                 }
 
-                if (!node.HasChildNodes && node.NextSibling is null)
+                if (current.HasChildNodes)
                 {
-                    var p = node.ParentElement;
-
-                    while (p != end)
-                    {
-                        writer.Write(formatter.CloseTag(p!, p!.Flags.HasFlag(NodeFlags.SelfClosing)));
-                        p = p.NextSibling is null ? p.ParentElement : end;
-                    }
+                    current = current.FirstChild;
+                    continue;
                 }
+
+                while (true)
+                {
+                    while (current != root)
+                    {
+                        var next = current.NextSibling;
+
+                        if (next is not null)
+                        {
+                            current = next;
+                            goto ContinueWalk;
+                        }
+
+                        current = current.Parent!;
+
+                        if (current is IElement parentElement)
+                        {
+                            writer.Write(formatter.CloseTag(parentElement, parentElement.Flags.HasFlag(NodeFlags.SelfClosing)));
+                        }
+                    }
+
+                    if (frames is null || frames.Count == 0)
+                    {
+                        current = null;
+                        break;
+                    }
+
+                    var frame = frames.Pop();
+                    root = frame.Root;
+                    current = frame.Node;
+
+                    if (current.HasChildNodes)
+                    {
+                        current = current.FirstChild;
+                        break;
+                    }
+
+                    writer.Write(formatter.CloseTag((IElement)current, frame.SelfClosing));
+                }
+
+                ContinueWalk: ;
             }
         }
 
@@ -814,19 +863,21 @@ namespace AngleSharp.Dom
         private void WriteHtml(TextWriter writer)
         {
             var formatter = Html.HtmlMarkupFormatter.Instance;
-            var end = ParentElement;
+            INode root = this;
+            INode? current = this;
+            Stack<HtmlTemplateFrame>? frames = null;
 
-            foreach (var node in this.GetDescendantsAndSelf())
+            while (current is not null)
             {
-                if (node is IComment comment)
+                if (current is IComment comment)
                 {
                     writer.Write(formatter.Comment(comment));
                 }
-                else if (node is IProcessingInstruction processingInstruction)
+                else if (current is IProcessingInstruction processingInstruction)
                 {
                     writer.Write(formatter.Processing(processingInstruction));
                 }
-                else if (node is ICharacterData characterData)
+                else if (current is ICharacterData characterData)
                 {
                     if (characterData.Parent?.Flags.HasFlag(NodeFlags.LiteralText) ?? false)
                     {
@@ -837,11 +888,11 @@ namespace AngleSharp.Dom
                         Html.HtmlMarkupFormatter.WriteText(writer, characterData.Data);
                     }
                 }
-                else if (node is IDocumentType docType)
+                else if (current is IDocumentType docType)
                 {
                     writer.Write(formatter.Doctype(docType));
                 }
-                else if (node is IElement element)
+                else if (current is IElement element)
                 {
                     var flags = element.Flags;
                     var selfClosing = flags.HasFlag(NodeFlags.SelfClosing);
@@ -860,27 +911,67 @@ namespace AngleSharp.Dom
                         writer.Write(Symbols.LineFeed);
                     }
 
-                    if (element is Html.Dom.IHtmlTemplateElement template)
+                    if (element is Html.Dom.IHtmlTemplateElement template && template.Content.HasChildNodes)
                     {
-                        template.Content.ToHtml(writer, formatter);
+                        frames ??= new Stack<HtmlTemplateFrame>();
+                        frames.Push(new HtmlTemplateFrame(current, root, selfClosing));
+                        root = template.Content;
+                        current = template.Content.FirstChild;
+                        continue;
                     }
 
-                    if (!node.HasChildNodes)
+                    if (!current.HasChildNodes)
                     {
                         Html.HtmlMarkupFormatter.WriteCloseTag(writer, element, selfClosing);
                     }
                 }
 
-                if (!node.HasChildNodes && node.NextSibling is null)
+                if (current.HasChildNodes)
                 {
-                    var p = node.ParentElement;
-
-                    while (p != end)
-                    {
-                        Html.HtmlMarkupFormatter.WriteCloseTag(writer, p!, p!.Flags.HasFlag(NodeFlags.SelfClosing));
-                        p = p.NextSibling is null ? p.ParentElement : end;
-                    }
+                    current = current.FirstChild;
+                    continue;
                 }
+
+                while (true)
+                {
+                    while (current != root)
+                    {
+                        var next = current.NextSibling;
+
+                        if (next is not null)
+                        {
+                            current = next;
+                            goto ContinueWrite;
+                        }
+
+                        current = current.Parent!;
+
+                        if (current is IElement parentElement)
+                        {
+                            Html.HtmlMarkupFormatter.WriteCloseTag(writer, parentElement, parentElement.Flags.HasFlag(NodeFlags.SelfClosing));
+                        }
+                    }
+
+                    if (frames is null || frames.Count == 0)
+                    {
+                        current = null;
+                        break;
+                    }
+
+                    var frame = frames.Pop();
+                    root = frame.Root;
+                    current = frame.Node;
+
+                    if (current.HasChildNodes)
+                    {
+                        current = current.FirstChild;
+                        break;
+                    }
+
+                    Html.HtmlMarkupFormatter.WriteCloseTag(writer, (IElement)current, frame.SelfClosing);
+                }
+
+                ContinueWrite: ;
             }
         }
 #endif
