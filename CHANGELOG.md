@@ -2,6 +2,8 @@
 
 Released on tbd.
 
+- Fixed `TextEncoding.Parse` overflowing the stack and allocating quadratically on `content` values with repeated `charset` tokens (#1452) @nphungthinh2601
+
 # 1.11.1
 
 Released on Sunday, December 6 2026.
