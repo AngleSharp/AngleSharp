@@ -111,9 +111,24 @@ public class SelectorNestingTests
     }
 
     [Test]
-    public void CommentBetweenDotAndIdentIsInvalid()
+    public void CommentBetweenDotAndIdentIsValid()
     {
-        AssertSyntaxError("./**/foo");
+        var comments = String.Concat(Enumerable.Repeat("/**/", Depth));
+        var document = new HtmlParser().ParseDocument("<div class='other'></div><div id='a' class='foo'></div><div id='b' class='-bar'></div><div id='c' class='1'></div>");
+
+        Assert.AreEqual("a", document.QuerySelector("./*foo*/foo")?.Id);
+        Assert.AreEqual("a", document.QuerySelector("./*a*//*b*/foo")?.Id);
+        Assert.AreEqual("b", document.QuerySelector("./*foo*/-bar")?.Id);
+        Assert.AreEqual("c", document.QuerySelector(@"./*foo*/\31 ")?.Id);
+        Assert.AreEqual("a", RunWithSmallStack(() => document.QuerySelector("." + comments + "foo"))?.Id);
+
+        AssertSyntaxError(". /*foo*/foo");
+        AssertSyntaxError("./*foo*/ foo");
+        AssertSyntaxError("./*foo*/1");
+        AssertSyntaxError("./*foo*/.foo");
+        AssertSyntaxError("./foo");
+        AssertSyntaxError("./*unclosed");
+        AssertSyntaxError(String.Concat(Enumerable.Repeat("./**/", Depth)));
     }
 
     [Test]

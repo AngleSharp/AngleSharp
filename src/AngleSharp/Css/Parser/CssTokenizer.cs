@@ -48,11 +48,7 @@ namespace AngleSharp.Css.Parser
         /// </summary>
         private CssSelectorToken Data(Char current)
         {
-            while (current == Symbols.Solidus && _source.Peek() == Symbols.Asterisk)
-            {
-                _source.Next();
-                current = _source.SkipCssComment();
-            }
+            current = SkipComments(current);
 
             switch (current)
             {
@@ -74,7 +70,10 @@ namespace AngleSharp.Css.Parser
                     {
                         return NumberStart(_source.Back());
                     }
-                    else if (current.IsNameStart() || current == Symbols.Minus || (current == Symbols.ReverseSolidus && _source.IsValidEscape()))
+
+                    current = SkipComments(current);
+
+                    if (current.IsNameStart() || current == Symbols.Minus || (current == Symbols.ReverseSolidus && _source.IsValidEscape()))
                     {
                         var token = IdentStart(current);
 
@@ -1160,6 +1159,21 @@ namespace AngleSharp.Css.Parser
         #endregion
 
         #region Helpers
+
+        /// <summary>
+        /// Skips any consecutive CSS comments starting at the current position and returns the
+        /// first character after them.
+        /// </summary>
+        private Char SkipComments(Char current)
+        {
+            while (current == Symbols.Solidus && _source.Peek() == Symbols.Asterisk)
+            {
+                _source.Next();
+                current = _source.SkipCssComment();
+            }
+
+            return current;
+        }
 
         /// <summary>
         /// Advances past the name characters starting at the current one and returns the first
