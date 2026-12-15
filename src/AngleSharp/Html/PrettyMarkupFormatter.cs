@@ -98,7 +98,7 @@ namespace AngleSharp.Html
         {
             if (_preserveTextFormatting?.Contains(text) == true)
             {
-                return text.Data.TrimEnd('\n').Replace("\n", IndentBefore(1));
+                return EscapeText(text.Data.TrimEnd('\n')).Replace("\n", IndentBefore(1));
             }
             var content = text.Data;
             var before = String.Empty;
@@ -158,7 +158,7 @@ namespace AngleSharp.Html
             return content.Length > 0 && content[content.Length - 1].IsSpaceCharacter();
         }
 
-        private String IndentBefore(Int32 i =0) => _newLineString + String.Join(String.Empty, Enumerable.Repeat(_indentString, _indentCount-i));
+        private String IndentBefore(Int32 i = 0) => _newLineString + String.Join(String.Empty, Enumerable.Repeat(_indentString, Math.Max(0, _indentCount - i)));
 
         #endregion
     }

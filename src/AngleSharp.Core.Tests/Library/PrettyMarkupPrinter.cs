@@ -190,6 +190,71 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(result.Replace(Environment.NewLine, "\n"), output);
         }
 
+        [Test]
+        public void PreservingFormattingEscapesHtmlSpecialCharacters()
+        {
+            var document = "<!DOCTYPE html><html><body><pre><code>&lt;img src=x onerror=alert(1)&gt;\n&lt;script&gt;alert(1)&lt;/script&gt; &amp; a &gt; b\n</code></pre></body></html>".ToHtmlDocument();
+            var toPreserve = new List<INode>() { document.QuerySelector("code") };
+            var output = Print(document, toPreserve);
+            var result = @"<!DOCTYPE html>
+<html>
+	<head></head>
+	<body>
+		<pre>
+			<code>&lt;img src=x onerror=alert(1)&gt;
+			&lt;script&gt;alert(1)&lt;/script&gt; &amp; a &gt; b
+			</code>
+		</pre>
+	</body>
+</html>";
+
+            Assert.AreEqual(result.Replace(Environment.NewLine, "\n"), output);
+
+            var reparsed = output.ToHtmlDocument();
+            Assert.IsNull(reparsed.QuerySelector("img"));
+            Assert.IsNull(reparsed.QuerySelector("script"));
+        }
+
+        [Test]
+        public void PreservingFormattingAtRootIndentDoesNotThrowAndEscapesText()
+        {
+            var document = "<pre><code>&lt;b&gt;line1&lt;/b&gt;\nline2</code></pre>".ToHtmlDocument();
+            var code = document.QuerySelector("code");
+            var textNode = code.FirstChild;
+
+            var textOutput = textNode.ToHtml(new PrettyMarkupFormatter(new[] { code }));
+            Assert.AreEqual("&lt;b&gt;line1&lt;/b&gt;\nline2", textOutput);
+
+            var fragment = document.CreateDocumentFragment();
+            fragment.AppendChild(document.CreateTextNode("a < b & c > d\nline2"));
+
+            var fragmentOutput = fragment.ToHtml(new PrettyMarkupFormatter(new INode[] { fragment }));
+            Assert.AreEqual("a &lt; b &amp; c &gt; d\nline2", fragmentOutput);
+        }
+
+        [Test]
+        public void PreservingFormattingEscapesNonBreakingSpaceMatchingHtmlMarkupFormatter()
+        {
+            var document = "<!DOCTYPE html><html><body><pre><code></code></pre></body></html>".ToHtmlDocument();
+            var code = document.QuerySelector("code");
+            code.AppendChild(document.CreateTextNode("line1\u00A0value & <tag>\nline2\u00A0end\n"));
+
+            var output = Print(document, new INode[] { code });
+            var result = @"<!DOCTYPE html>
+<html>
+	<head></head>
+	<body>
+		<pre>
+			<code>line1&nbsp;value &amp; &lt;tag&gt;
+			line2&nbsp;end
+			</code>
+		</pre>
+	</body>
+</html>";
+
+            Assert.AreEqual(result.Replace(Environment.NewLine, "\n"), output);
+        }
+
         private static String Print(IDocument document, IEnumerable<INode> toPreserve)
         {
             return document.ToHtml(new PrettyMarkupFormatter(toPreserve));
