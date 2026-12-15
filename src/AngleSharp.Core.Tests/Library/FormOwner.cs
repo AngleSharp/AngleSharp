@@ -187,5 +187,31 @@ namespace AngleSharp.Core.Tests.Library
             host.Remove();
             Assert.AreSame(ancestor, input.Form);
         }
+
+        [Test]
+        public void GetSubmissionIncludesExternalControlsAssociatedByFormAttribute()
+        {
+            var document = "<input name=before value=1 form=f1><form id=f1 action='https://example.test/submit'><input name=inside value=2><input name=other value=3 form=f2></form><input name=after value=4 form=f1><form id=f2></form>".ToHtmlDocument();
+            var form = (IHtmlFormElement)document.GetElementById("f1");
+
+            var request = form.GetSubmission();
+
+            Assert.IsNotNull(request);
+            Assert.AreEqual("before=1&inside=2&after=4", request.Target.Query);
+        }
+
+        [Test]
+        public void GetSubmissionInsideShadowTreeIncludesExternalShadowControlsOnly()
+        {
+            var document = "<input name=light value=0 form=f1><div id=host></div>".ToHtmlDocument();
+            var shadow = document.GetElementById("host").AttachShadow(ShadowRootMode.Open);
+            shadow.InnerHtml = "<form id=f1 action='https://example.test/submit'><input name=in value=1></form><input name=out value=2 form=f1>";
+            var form = (IHtmlFormElement)shadow.GetElementById("f1");
+
+            var request = form.GetSubmission();
+
+            Assert.IsNotNull(request);
+            Assert.AreEqual("in=1&out=2", request.Target.Query);
+        }
     }
 }
