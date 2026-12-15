@@ -47,7 +47,7 @@ public sealed class CharArrayTextSource : IReadOnlyTextSource
     internal Char[] Array => _array;
 
     /// <ihneritdoc />
-    public Char this[Int32 index] => _array[index];
+    public Char this[Int32 index] => Replace(_array[index]);
 
     /// <ihneritdoc />
     public Int32 Length => _length;
@@ -84,12 +84,15 @@ public sealed class CharArrayTextSource : IReadOnlyTextSource
     {
         if (_index < _length)
         {
-            return _array[_index++];
+            return Replace(_array[_index++]);
         }
 
         _index += 1;
         return Symbols.EndOfFile;
     }
+
+    private static Char Replace(Char c) =>
+        c == Symbols.EndOfFile ? Symbols.Replacement : c;
 
     /// <ihneritdoc />
     public String ReadCharacters(Int32 characters)

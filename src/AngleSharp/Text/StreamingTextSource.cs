@@ -163,7 +163,7 @@ internal sealed class StreamingTextSource : IReadOnlyTextSource
                 throw new ArgumentOutOfRangeException(nameof(index));
             }
 
-            return _chars[index - _bufferStart];
+            return Replace(_chars[index - _bufferStart]);
         }
     }
 
@@ -172,7 +172,7 @@ internal sealed class StreamingTextSource : IReadOnlyTextSource
     {
         if (_index < Length)
         {
-            return _chars[_index++ - _bufferStart];
+            return Replace(_chars[_index++ - _bufferStart]);
         }
 
         EnsureAvailable(1, allowFreeze: true);
@@ -181,8 +181,11 @@ internal sealed class StreamingTextSource : IReadOnlyTextSource
             _index++;
             return Symbols.EndOfFile;
         }
-        return _chars[_index++ - _bufferStart];
+        return Replace(_chars[_index++ - _bufferStart]);
     }
+
+    private static Char Replace(Char c) =>
+        c == Symbols.EndOfFile ? Symbols.Replacement : c;
 
     /// <inheritdoc />
     public String ReadCharacters(Int32 characters)

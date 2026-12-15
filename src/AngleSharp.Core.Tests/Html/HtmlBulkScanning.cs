@@ -78,6 +78,22 @@ namespace AngleSharp.Core.Tests.Html
         }
 
         [Test]
+        public void LiteralMaxCharDoesNotDependOnHowTheSourceIsRead()
+        {
+            const String html = "<p>hello\uFFFF</p><p>\uFFFFmid\uFFFF</p><div title=\"a\uFFFFb\" data-x='c\uFFFF'><!--x\uFFFF--><script>var s='\uFFFF';</script><style>/*\uFFFF*/</style><x\uFFFFy a\uFFFFb=1></x\uFFFFy><p>after</p></div>";
+            var expectedTokens = Tokenize(new TextSource(html));
+
+            Assert.AreEqual(expectedTokens, Tokenize(new TextSource(new ReadOnlyMemoryTextSource(html.AsMemory()))), "tokens from memory");
+            Assert.AreEqual(expectedTokens, Tokenize(new TextSource(new ReadOnlyMemoryTextSource(Padded(html)))), "tokens from a slice");
+            Assert.AreEqual(expectedTokens, Tokenize(new TextSource(new CharArrayTextSource(html.ToCharArray(), html.Length))), "tokens from an array");
+
+            var expectedTree = Parse(parser => parser.ParseDocument(new TextSource(html)));
+            Assert.AreEqual(expectedTree, Parse(parser => parser.ParseDocument(html)), "tree from a string");
+            Assert.AreEqual(expectedTree, Parse(parser => parser.ParseDocument(html.AsMemory())), "tree from memory");
+            Assert.AreEqual(expectedTree, Parse(parser => parser.ParseDocument(html.ToCharArray(), html.Length)), "tree from an array");
+        }
+
+        [Test]
         public void NamesAreTakenOverWithTheirCaseWhenPreserved()
         {
             var html = "<svg viewBox=a><P ID=x dataFoo=y></P></svg>";

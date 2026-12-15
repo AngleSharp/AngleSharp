@@ -101,7 +101,7 @@ public sealed class ReadOnlyMemoryTextSource : IReadOnlyTextSource
     }
 
     /// <ihneritdoc />
-    public Char this[Int32 index] => _content != null ? _content[index] : _memory.Span[index];
+    public Char this[Int32 index] => Replace(_content != null ? _content[index] : _memory.Span[index]);
 
     /// <ihneritdoc />
     public Int32 Length => _length;
@@ -141,20 +141,29 @@ public sealed class ReadOnlyMemoryTextSource : IReadOnlyTextSource
 
         if ((UInt32)index < (UInt32)_length)
         {
+            Char c;
+
             if (_text is not null)
             {
-                return _text[_start + index];
+                c = _text[_start + index];
             }
             else if (_array is not null)
             {
-                return _array[_start + index];
+                c = _array[_start + index];
+            }
+            else
+            {
+                c = _memory.Span[index];
             }
 
-            return _memory.Span[index];
+            return Replace(c);
         }
 
         return Symbols.EndOfFile;
     }
+
+    private static Char Replace(Char c) =>
+        c == Symbols.EndOfFile ? Symbols.Replacement : c;
 
     /// <ihneritdoc />
     public String ReadCharacters(Int32 characters)

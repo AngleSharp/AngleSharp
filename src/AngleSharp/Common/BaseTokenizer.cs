@@ -470,17 +470,18 @@ namespace AngleSharp.Common
         }
 
 #if NET8_0_OR_GREATER
-        // Indexed by TextRun.
+        // Indexed by TextRun. Symbols.EndOfFile (\uFFFF) ends every run so literal U+FFFF
+        // goes through ReadCharacter and gets replaced instead of colliding with EOF.
         private static readonly SearchValues<Char>[] RunTerminators =
         [
-            SearchValues.Create("<&\0\r\n"),
-            SearchValues.Create("<\0\r\n"),
-            SearchValues.Create("<-\0\r\n"),
-            SearchValues.Create("\"&\0\r\n"),
-            SearchValues.Create("'&\0\r\n"),
-            SearchValues.Create("-\0\r\n"),
-            SearchValues.Create("\0\r\n"),
-            SearchValues.Create("\t\n\f\r \"'/<=>\0ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+            SearchValues.Create("<&\0\r\n\uFFFF"),
+            SearchValues.Create("<\0\r\n\uFFFF"),
+            SearchValues.Create("<-\0\r\n\uFFFF"),
+            SearchValues.Create("\"&\0\r\n\uFFFF"),
+            SearchValues.Create("'&\0\r\n\uFFFF"),
+            SearchValues.Create("-\0\r\n\uFFFF"),
+            SearchValues.Create("\0\r\n\uFFFF"),
+            SearchValues.Create("\t\n\f\r \"'/<=>\0ABCDEFGHIJKLMNOPQRSTUVWXYZ\uFFFF"),
         ];
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -532,7 +533,7 @@ namespace AngleSharp.Common
                         break;
                 }
 
-                var line = (found < 0 ? part : part.Slice(0, found)).IndexOfAny(Symbols.CarriageReturn, Symbols.LineFeed);
+                var line = (found < 0 ? part : part.Slice(0, found)).IndexOfAny(Symbols.CarriageReturn, Symbols.LineFeed, Symbols.EndOfFile);
 
                 if (line >= 0)
                 {
@@ -564,7 +565,7 @@ namespace AngleSharp.Common
             {
                 var c = text[i];
 
-                if (c < 128 && (((c < 64 ? NameEndLow >> c : NameEndHigh >> (c - 64)) & 1UL) != 0UL))
+                if ((c < 128 && (((c < 64 ? NameEndLow >> c : NameEndHigh >> (c - 64)) & 1UL) != 0UL)) || c == Symbols.EndOfFile)
                 {
                     return i;
                 }

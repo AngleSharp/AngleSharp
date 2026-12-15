@@ -33,7 +33,7 @@ public sealed class StringTextSource : IReadOnlyTextSource
     public String Text => _string;
 
     /// <ihneritdoc />
-    public Char this[Int32 index] => _string[index];
+    public Char this[Int32 index] => Replace(_string[index]);
 
     /// <ihneritdoc />
     public Int32 Length => _length;
@@ -70,12 +70,15 @@ public sealed class StringTextSource : IReadOnlyTextSource
     {
         if (_index < _length)
         {
-            return _string[_index++];
+            return Replace(_string[_index++]);
         }
 
         _index += 1;
         return Symbols.EndOfFile;
     }
+
+    private static Char Replace(Char c) =>
+        c == Symbols.EndOfFile ? Symbols.Replacement : c;
 
     /// <ihneritdoc />
     public String ReadCharacters(Int32 characters)

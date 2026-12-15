@@ -83,19 +83,22 @@ public sealed class ReadOnlyByteTextSource : IReadOnlyTextSource
     }
 
     /// <inheritdoc />
-    public Char this[Int32 index] => _chars[index];
+    public Char this[Int32 index] => Replace(_chars[index]);
 
     /// <inheritdoc />
     public Char ReadCharacter()
     {
         if (_index < _charLength)
         {
-            return _chars[_index++];
+            return Replace(_chars[_index++]);
         }
 
         _index++;
         return Symbols.EndOfFile;
     }
+
+    private static Char Replace(Char c) =>
+        c == Symbols.EndOfFile ? Symbols.Replacement : c;
 
     /// <inheritdoc />
     public String ReadCharacters(Int32 characters) => ReadMemory(characters).ToString();
