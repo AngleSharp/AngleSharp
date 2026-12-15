@@ -280,5 +280,30 @@ namespace AngleSharp.Core.Tests.Html
             Assert.AreEqual(null, attr.NamespaceUri);
             Assert.AreEqual(null, attr.Prefix);
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void SetNamedItemDetachesReplacedAttributeContainer(Boolean ns)
+        {
+            var document = "<div id=a data-x=\"1\"></div><div id=b></div>".ToHtmlDocument();
+            var a = document.GetElementById("a");
+            var b = document.GetElementById("b");
+            var replacement = document.CreateAttribute("data-x");
+            replacement.Value = "2";
+
+            var old = ns ? a.Attributes.SetNamedItemWithNamespaceUri(replacement) : a.Attributes.SetNamedItem(replacement);
+            Assert.IsNotNull(old);
+
+            var records = new List<IMutationRecord>();
+            var observer = new MutationObserver((mutations, _) => records.AddRange(mutations));
+            observer.Connect(a, attributes: true);
+
+            old.Value = "detached-change";
+            Assert.AreEqual(0, records.Count);
+            Assert.AreEqual("2", a.GetAttribute("data-x"));
+
+            Assert.DoesNotThrow(() => b.Attributes.SetNamedItem(old));
+            Assert.AreEqual("detached-change", b.GetAttribute("data-x"));
+        }
     }
 }

@@ -284,6 +284,7 @@ namespace AngleSharp.Dom
                             }
                         }
 
+                        attr.Container = null;
                         NotifyChanged(proposed, proposed.Value, attr.Value, suppressMutationObservers);
                         return attr;
                     }
