@@ -516,6 +516,47 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(manualMcp.GetCookie(url), cookie);
         }
 
+        [TestCase("sid=deleted; expires=0")]
+        [TestCase("sid=deleted; expires=-1")]
+        [TestCase("sid=deleted; expires=")]
+        [TestCase("sid=deleted; expires=123")]
+        [TestCase("sid=deleted; expires=0; path=/")]
+        public void ShortExpiresAttributeDoesNotThrow(String cookieHeader)
+        {
+            var mcp = new MemoryCookieProvider();
+            var url = Url.Create("https://example.com/");
+
+            Assert.DoesNotThrow(() => mcp.SetCookie(url, cookieHeader));
+        }
+
+        [Test]
+        public void MultipleCookiesWithShortAndUtcExpiresSanitizeWithoutOffsetDrift()
+        {
+            var mcp = new MemoryCookieProvider();
+            var url = Url.Create("https://example.com/");
+            var futureYear = DateTime.UtcNow.Year + 2;
+            var dayOfWeek = new DateTime(futureYear, 8, 3).ToString("ddd", CultureInfo.InvariantCulture);
+            var header = $"a=1; expires={futureYear}-08-03, b=2; expires={dayOfWeek}, 03 Aug {futureYear} 20:47:11 UTC";
+
+            Assert.DoesNotThrow(() => mcp.SetCookie(url, header));
+            var result = mcp.GetCookie(url);
+            StringAssert.Contains("a=1", result);
+            StringAssert.Contains("b=2", result);
+        }
+
+        [Test]
+        public void ShortExpiresFollowedByValidCookieHeaderDoesNotCorruptState()
+        {
+            var mcp = new MemoryCookieProvider();
+            var url = Url.Create("https://example.com/");
+            var futureYear = DateTime.UtcNow.Year + 2;
+            var dayOfWeek = new DateTime(futureYear, 8, 3).ToString("ddd", CultureInfo.InvariantCulture);
+
+            Assert.DoesNotThrow(() => mcp.SetCookie(url, $"a=1; expires=0, b=2; expires={dayOfWeek}, 03 Aug {futureYear} 20:47:11 UTC"));
+            mcp.SetCookie(url, $"c=3; expires={dayOfWeek}, 03 Aug {futureYear} 20:47:11 UTC");
+            StringAssert.Contains("c=3", mcp.GetCookie(url));
+        }
+
         private static Task<IDocument> LoadDocumentWithFakeRequesterAndCookie(IResponse initialResponse,
             Func<Request, IResponse> onRequest)
         {

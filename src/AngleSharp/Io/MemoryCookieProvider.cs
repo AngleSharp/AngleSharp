@@ -64,6 +64,8 @@ namespace AngleSharp.Io
             }
         }
 
+        private static readonly Char[] ExpiresDelimiters = [';', ','];
+
         private static String Sanatize(String host, String cookie)
         {
             var expires = "expires=";
@@ -77,24 +79,27 @@ namespace AngleSharp.Io
                 if (index != -1)
                 {
                     var position = index + expires.Length;
-                    var end = cookie.IndexOfAny(new[] { ';', ',' }, position + 4);
 
-                    if (end == -1)
+                    if (position >= cookie.Length)
                     {
-                        end = cookie.Length;
+                        break;
                     }
 
-                    var front = cookie.Substring(0, position);
+                    var end = FindExpiresEnd(cookie, position);
                     var middle = cookie.Substring(position, end - position);
-                    var back = cookie.Substring(end);
 
                     if (DateTime.TryParse(middle.Replace("UTC", "GMT"), out var utc))
                     {
+                        var front = cookie.Substring(0, position);
+                        var back = cookie.Substring(end);
                         var time = utc.ToUniversalTime().ToString("ddd, dd MMM yyyy HH:mm:ss 'GMT'", CultureInfo.InvariantCulture);
                         cookie = $"{front}{time}{back}";
+                        start = position + time.Length;
                     }
-
-                    start = end;
+                    else
+                    {
+                        start = end;
+                    }
                 }
                 else
                 {
@@ -103,6 +108,45 @@ namespace AngleSharp.Io
             }
 
             return cookie.Replace(domain, String.Empty);
+        }
+
+        private static Int32 FindExpiresEnd(String cookie, Int32 position)
+        {
+            var end = cookie.IndexOfAny(ExpiresDelimiters, position);
+
+            if (end != -1 && cookie[end] == ',' && IsWeekdayPrefix(cookie, position, end))
+            {
+                end = end + 1 < cookie.Length ? cookie.IndexOfAny(ExpiresDelimiters, end + 1) : -1;
+            }
+
+            return end == -1 ? cookie.Length : end;
+        }
+
+        private static Boolean IsWeekdayPrefix(String cookie, Int32 start, Int32 commaIndex)
+        {
+            while (start < commaIndex && Char.IsWhiteSpace(cookie[start]))
+            {
+                start++;
+            }
+
+            var length = commaIndex - start;
+
+            if (length < 3 || length > 9)
+            {
+                return false;
+            }
+
+            for (var i = start; i < commaIndex; i++)
+            {
+                var c = cookie[i];
+
+                if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }
