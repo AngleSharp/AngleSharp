@@ -25,6 +25,7 @@ namespace AngleSharp.Css.Dom
         private const Int32 InitialDepth = 16;
 
         private readonly ISelector _selector;
+        private readonly ISelector _matchSelector;
         // Built on first read, as for PseudoClassSelector
         private String? _code;
         private readonly HasReach _reach;
@@ -44,11 +45,17 @@ namespace AngleSharp.Css.Dom
             if (!anchored)
             {
                 _reach = HasReach.Descendants;
+                _matchSelector = AnchorDescendants(selector, wrapSimple: false);
             }
-            else if (!TryGetRelativeReach(selector, out _reach, out _maxDepth, out _nextSiblingOnly))
+            else if (TryGetRelativeReach(selector, out _reach, out _maxDepth, out _nextSiblingOnly))
+            {
+                _matchSelector = AnchorDescendants(selector, wrapSimple: _reach != HasReach.Descendants);
+            }
+            else
             {
                 _reach = HasReach.ParentSubtree;
                 _maxDepth = Unbounded;
+                _matchSelector = AnchorDescendants(selector, wrapSimple: true);
             }
         }
 
@@ -125,6 +132,65 @@ namespace AngleSharp.Css.Dom
             maxDepth = Unbounded;
             nextSiblingOnly = false;
 
+            if (selector is ListSelector list)
+            {
+                if (list.Length == 0)
+                {
+                    reach = HasReach.Descendants;
+                    maxDepth = 0;
+                    return true;
+                }
+
+                var combinedReach = HasReach.Descendants;
+                var combinedDepth = 0;
+                var combinedNextOnly = true;
+
+                for (var i = 0; i < list.Length; i++)
+                {
+                    if (!TryGetBranchRelativeReach(list[i], out var branchReach, out var branchDepth, out var branchNextOnly))
+                    {
+                        return false;
+                    }
+
+                    if (i == 0)
+                    {
+                        combinedReach = branchReach;
+                        combinedDepth = branchDepth;
+                        combinedNextOnly = branchNextOnly;
+                    }
+                    else if (combinedReach != branchReach)
+                    {
+                        return false;
+                    }
+                    else
+                    {
+                        combinedDepth = Math.Max(combinedDepth, branchDepth);
+                        combinedNextOnly = combinedNextOnly && branchNextOnly;
+                    }
+                }
+
+                reach = combinedReach;
+                maxDepth = combinedDepth;
+                nextSiblingOnly = combinedNextOnly;
+                return true;
+            }
+
+            return TryGetBranchRelativeReach(selector, out reach, out maxDepth, out nextSiblingOnly);
+        }
+
+        private static Boolean TryGetBranchRelativeReach(ISelector selector, out HasReach reach, out Int32 maxDepth, out Boolean nextSiblingOnly)
+        {
+            reach = HasReach.ParentSubtree;
+            maxDepth = Unbounded;
+            nextSiblingOnly = false;
+
+            if (!ContainsScope(selector))
+            {
+                reach = HasReach.Descendants;
+                maxDepth = Unbounded;
+                return true;
+            }
+
             if (selector is not ComplexSelector complex || complex.Length < 2 || !IsScope(complex.GetSelector(0)))
             {
                 return false;
@@ -177,6 +243,59 @@ namespace AngleSharp.Css.Dom
             return true;
         }
 
+        private static ISelector AnchorDescendants(ISelector selector, Boolean wrapSimple)
+        {
+            if (selector is ListSelector list)
+            {
+                ListSelector? copy = null;
+
+                for (var i = 0; i < list.Length; i++)
+                {
+                    var item = list[i];
+                    var anchored = AnchorBranch(item, wrapSimple);
+
+                    if (!Object.ReferenceEquals(anchored, item) && copy is null)
+                    {
+                        copy = new ListSelector();
+
+                        for (var j = 0; j < i; j++)
+                        {
+                            copy.Add(list[j]);
+                        }
+                    }
+
+                    copy?.Add(anchored);
+                }
+
+                return copy ?? list;
+            }
+
+            return AnchorBranch(selector, wrapSimple);
+        }
+
+        private static ISelector AnchorBranch(ISelector branch, Boolean wrapSimple)
+        {
+            if (ContainsScope(branch))
+            {
+                return branch;
+            }
+
+            if (branch is ComplexSelector complex)
+            {
+                return complex.PrependScopeDescendant();
+            }
+
+            if (wrapSimple)
+            {
+                var anchored = new ComplexSelector();
+                anchored.AppendSelector(ScopePseudoClassSelector.Instance, CssCombinator.Descendant);
+                anchored.ConcludeSelector(branch);
+                return anchored;
+            }
+
+            return branch;
+        }
+
         private static Boolean IsScope(ISelector selector) =>
             selector is ScopePseudoClassSelector || selector.Text.Equals(PseudoClassNames.Separator + PseudoClassNames.Scope, StringComparison.OrdinalIgnoreCase);
 
@@ -198,7 +317,7 @@ namespace AngleSharp.Css.Dom
 
                 while (walker.MoveNext())
                 {
-                    if (_selector.Match(walker.Current, anchor))
+                    if (_matchSelector.Match(walker.Current, anchor))
                     {
                         return true;
                     }
@@ -274,7 +393,7 @@ namespace AngleSharp.Css.Dom
         private Boolean MatchFallback(IElement element)
         {
             var elements = _reach == HasReach.Descendants ? element.Children : element.ParentElement?.Children;
-            return elements is not null && _selector.MatchAny(elements, element) is not null;
+            return elements is not null && _matchSelector.MatchAny(elements, element) is not null;
         }
 
         #endregion

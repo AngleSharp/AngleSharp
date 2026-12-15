@@ -1938,5 +1938,62 @@ nav h1, nav h2, nav h3, nav h4, nav h5, nav h6";
                 Assert.AreEqual((Int32)DomError.Syntax, error.Code, invalid);
             }
         }
+
+        [Test]
+        public void ForgivingIsAndWhereDiscardEntireInvalidComplexBranchAndRequireBalancedParens()
+        {
+            var document = "<div><p id=p1>x</p></div>".ToHtmlDocument();
+
+            Assert.AreEqual(0, RunQuery(document, ":is(div:unknown)").Length);
+            Assert.AreEqual(0, RunQuery(document, ":where(div:unknown)").Length);
+            Assert.AreEqual(1, RunQuery(document, ":is(div:unknown, p)").Length);
+            Assert.AreEqual("p1", RunQuery(document, ":is(div:unknown, p)")[0].Id);
+            Assert.AreEqual(1, RunQuery(document, ":is(p, :unknown(div))").Length);
+            Assert.AreEqual("p1", RunQuery(document, ":is(p, :unknown(div))")[0].Id);
+            Assert.AreEqual(0, RunQuery(document, ":is(div:unknown(span))").Length);
+            Assert.AreEqual(1, document.QuerySelector("div").QuerySelectorAll(":is(:not(div, span), p)").Length);
+
+            var parser = new CssSelectorParser();
+            Assert.IsNull(parser.ParseSelector(":is(:unknown(div)"));
+            Assert.Throws<DomException>(() => RunQuery(document, ":is(:unknown(div)"));
+        }
+
+        [Test]
+        public void HasSelectorHandlesLeadingWhitespaceCommaBranchesAndImplicitScope()
+        {
+            var doc1 = "<div><section><p></p></section></div>".ToHtmlDocument();
+            Assert.AreEqual(0, RunQuery(doc1, "div:has( > p)").Length);
+            Assert.AreEqual(1, RunQuery(doc1, "div:has( > section)").Length);
+
+            var doc2 = "<div><span id=x></span><b></b></div>".ToHtmlDocument();
+            Assert.AreEqual(0, RunQuery(doc2, "span:has(> a, > b)").Length);
+            Assert.AreEqual(1, RunQuery(doc2, "span:has(> a, + b)").Length);
+            Assert.AreEqual(0, RunQuery(doc2, "span:has(b, + a)").Length);
+
+            var doc3 = "<span><div id=inner><p></p></div></span>".ToHtmlDocument();
+            Assert.AreEqual(0, RunQuery(doc3, "div:has(span p)").Length);
+            Assert.AreEqual(1, RunQuery(doc3, "span:has(div p)").Length);
+        }
+
+        [Test]
+        public void ScopePropagatesInsideFunctionalSelectorsAndClosestUsesOriginAsScope()
+        {
+            var document = "<div id=d><p id=p></p></div>".ToHtmlDocument();
+            var d = document.GetElementById("d");
+            var p = document.GetElementById("p");
+
+            var scoped = d.QuerySelectorAll(":is(:scope > p)");
+            Assert.AreEqual(1, scoped.Length);
+            Assert.AreSame(p, scoped[0]);
+
+            Assert.AreEqual(1, d.QuerySelectorAll(":where(:scope > p)").Length);
+            Assert.AreEqual(0, d.QuerySelectorAll(":not(:scope > p)").Length);
+
+            Assert.IsNull(p.Closest("div:scope"));
+            Assert.AreSame(p, p.Closest("p:scope"));
+            Assert.AreSame(p, p.Closest(":is(:scope)"));
+            Assert.IsNull(p.Closest(":is(div:scope)"));
+            Assert.AreSame(d, p.Closest("div:has(> p)"));
+        }
     }
 }

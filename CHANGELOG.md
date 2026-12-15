@@ -2,6 +2,7 @@
 
 Released on tbd.
 
+- Fixed forgiving selector parsing in `:is()`/`:where()`, relative selector handling in `:has()`, and `:scope` propagation in functional pseudo-classes and `Element.Closest()` @nphungthinh2601
 - Improved performance of `TextEncoding.Parse` to scan iteratively in linear time instead of recursing and allocating quadratically (#1452) @nphungthinh2601
 - Fixed `:nth-child()` and related `:nth-*` selectors overflowing on out-of-bounds `An+B` values instead of rejecting them (#1454) @nphungthinh2601
 

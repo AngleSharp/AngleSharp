@@ -381,7 +381,7 @@ namespace AngleSharp.Dom
 
             while (node != null)
             {
-                if (sg.Match(node, node))
+                if (sg.Match(node, this))
                 {
                     return node;
                 }

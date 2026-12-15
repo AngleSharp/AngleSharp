@@ -18,7 +18,7 @@ namespace AngleSharp.Css.Parser
     /// Class for construction for CSS selectors as specified in
     /// http://www.w3.org/html/wg/drafts/html/master/selectors.html.
     /// </summary>
-    sealed class CssSelectorConstructor(CssTokenizer tokenizer, IAttributeSelectorFactory attributeSelector, IPseudoClassSelectorFactory pseudoClassSelector, IPseudoElementSelectorFactory pseudoElementSelector, Boolean invoked = false, Boolean forgiving = false, Byte depth = 0)
+    sealed class CssSelectorConstructor(CssTokenizer tokenizer, IAttributeSelectorFactory attributeSelector, IPseudoClassSelectorFactory pseudoClassSelector, IPseudoElementSelectorFactory pseudoElementSelector, Boolean invoked = false, Boolean forgiving = false, Byte depth = 0, CssSelectorConstructor? parent = null)
     {
         #region Fields
 
@@ -103,8 +103,10 @@ namespace AngleSharp.Css.Parser
         private Boolean _nested;
         private Boolean _ready = true;
         private FunctionState? _function;
+        private readonly CssSelectorConstructor? _parent = parent;
         private Boolean _invoked = invoked;
         private Boolean _forgiving = forgiving;
+        private Boolean _nestingExceeded;
         // A Byte fills padding the other small fields leave, so the limit costs no allocation
         private readonly Byte _depth = depth;
 
@@ -130,7 +132,7 @@ namespace AngleSharp.Css.Parser
             return null;
         }
 
-        public Boolean IsValid => _invoked && _valid && _ready;
+        public Boolean IsValid => _invoked && _valid && _ready && !_nestingExceeded;
 
         public Boolean IsNested => _nested;
 
@@ -669,12 +671,25 @@ namespace AngleSharp.Css.Parser
             }
         }
 
-        private CssSelectorConstructor CreateChild(Boolean forgiving) => new(_tokenizer, _attributeSelector, _pseudoClassSelector, _pseudoElementSelector, true, forgiving, (Byte)(_depth + 1));
+        private CssSelectorConstructor CreateChild(Boolean forgiving) => new(_tokenizer, _attributeSelector, _pseudoClassSelector, _pseudoElementSelector, true, forgiving, (Byte)(_depth + 1), this);
 
         // Invalid here makes the whole selector invalid: every function state, the forgiving
         // ones included, produces nothing for an invalid argument, which invalidates its parent.
         // The tokens that follow stay at this level, so the chain never grows past the limit.
-        private Boolean ExceedsNestingLimit() => _depth >= MaxNestingDepth;
+        private Boolean ExceedsNestingLimit()
+        {
+            if (_depth >= MaxNestingDepth)
+            {
+                for (var p = this; p is not null; p = p._parent)
+                {
+                    p._nestingExceeded = true;
+                }
+
+                return true;
+            }
+
+            return false;
+        }
 
         #endregion
 
@@ -776,43 +791,119 @@ namespace AngleSharp.Css.Parser
         {
             private static readonly String ScopeText = PseudoClassNames.Separator + PseudoClassNames.Scope;
 
-            private readonly CssSelectorConstructor _nested = parent.CreateChild(true);
-            private Boolean _firstToken = true;
-            private Boolean _matchSiblings = false;
+            private readonly CssSelectorConstructor _parent = parent;
+            private readonly List<ISelector> _branches = [];
+            private CssSelectorConstructor _branch = parent.CreateChild(false);
+            private Int32 _roundDepth;
+            private Int32 _squareDepth;
+            private Boolean _anyTokens;
+            private Boolean _branchHasTokens;
+            private Boolean _matchSiblings;
 
             protected override Boolean OnToken(CssSelectorToken token)
             {
-                if (token.Type != CssTokenType.RoundBracketClose || _nested._state != State.Data)
+                if (_roundDepth == 0 && _squareDepth == 0)
                 {
-                    if (_firstToken && token.Type == CssTokenType.Delim)
+                    if (token.Type == CssTokenType.RoundBracketClose)
                     {
-                        // Roughly equivalent to inserting an implicit :scope
-                        _nested.Insert(ScopePseudoClassSelector.Instance);
-                        _nested.Apply(CssSelectorToken.Whitespace);
-                        _matchSiblings = true;
+                        FlushBranch();
+                        return true;
                     }
 
-                    _firstToken = false;
-                    _nested.Apply(token);
+                    if (token.Type == CssTokenType.Comma)
+                    {
+                        _anyTokens = true;
+                        FlushBranch();
+                        _branch = _parent.CreateChild(false);
+                        _branchHasTokens = false;
+                        return false;
+                    }
+                }
+
+                if (!_branchHasTokens && token.Type == CssTokenType.Whitespace)
+                {
                     return false;
                 }
 
-                return true;
+                _anyTokens = true;
+
+                if (token.Type == CssTokenType.Function || (token.Type == CssTokenType.Delim && token.Data == "("))
+                {
+                    _roundDepth++;
+                }
+                else if (token.Type == CssTokenType.RoundBracketClose)
+                {
+                    _roundDepth--;
+                }
+                else if (token.Type == CssTokenType.SquareBracketOpen)
+                {
+                    _squareDepth++;
+                }
+                else if (token.Type == CssTokenType.SquareBracketClose)
+                {
+                    _squareDepth--;
+                }
+
+                if (!_branchHasTokens &&
+                    token.Type == CssTokenType.Delim &&
+                    (token.Data == CombinatorSymbols.Child || token.Data == CombinatorSymbols.Adjacent || token.Data == CombinatorSymbols.Sibling))
+                {
+                    // Roughly equivalent to inserting an implicit :scope
+                    _branch.Insert(ScopePseudoClassSelector.Instance);
+                    _branch.Apply(CssSelectorToken.Whitespace);
+                    _matchSiblings = true;
+                }
+
+                _branchHasTokens = true;
+
+                if (_branch._valid)
+                {
+                    _branch.Apply(token);
+                }
+
+                return false;
+            }
+
+            private void FlushBranch()
+            {
+                if (_branchHasTokens && _branch.IsValid && _branch.GetResult() is { } sel)
+                {
+                    _branches.Add(sel);
+                }
             }
 
             public override ISelector? Produce()
             {
-                var valid = _nested.IsValid;
-
-                if (_firstToken || !valid)
+                if (!_anyTokens || _parent._nestingExceeded)
                 {
                     return null;
                 }
 
-                var sel = _nested.GetResult()!;
+                ISelector sel;
+
+                if (_branches.Count == 0)
+                {
+                    sel = new ListSelector();
+                }
+                else if (_branches.Count == 1)
+                {
+                    sel = _branches[0];
+                }
+                else
+                {
+                    var list = new ListSelector();
+
+                    for (var i = 0; i < _branches.Count; i++)
+                    {
+                        list.Add(_branches[i]);
+                    }
+
+                    sel = list;
+                }
+
                 // Serializing the argument is only needed when no leading combinator decided it
                 var anchored = _matchSiblings || sel.Text.Contains(ScopeText);
-                var specificity = sel is ListSelector list && list.Length == 0
+                var specificity = sel is ListSelector empty && empty.Length == 0
                     ? Priority.Zero
                     : ResolveMostSpecificParameter(sel);
 
@@ -826,17 +917,70 @@ namespace AngleSharp.Css.Parser
         /// </summary>
         private abstract class BaseMatchingFunctionState(CssSelectorConstructor parent) : FunctionState
         {
-            private readonly CssSelectorConstructor _selector = parent.CreateChild(true);
+            private readonly CssSelectorConstructor _parent = parent;
+            private readonly List<ISelector> _branches = [];
+            private CssSelectorConstructor _branch = parent.CreateChild(false);
+            private Int32 _roundDepth;
+            private Int32 _squareDepth;
+            private Boolean _branchHasTokens;
 
             protected override Boolean OnToken(CssSelectorToken token)
             {
-                if (token.Type != CssTokenType.RoundBracketClose || _selector._state != State.Data)
+                if (_roundDepth == 0 && _squareDepth == 0)
                 {
-                    _selector.Apply(token);
+                    if (token.Type == CssTokenType.RoundBracketClose)
+                    {
+                        FlushBranch();
+                        return true;
+                    }
+
+                    if (token.Type == CssTokenType.Comma)
+                    {
+                        FlushBranch();
+                        _branch = _parent.CreateChild(false);
+                        _branchHasTokens = false;
+                        return false;
+                    }
+                }
+
+                if (!_branchHasTokens && token.Type == CssTokenType.Whitespace)
+                {
                     return false;
                 }
 
-                return true;
+                if (token.Type == CssTokenType.Function || (token.Type == CssTokenType.Delim && token.Data == "("))
+                {
+                    _roundDepth++;
+                }
+                else if (token.Type == CssTokenType.RoundBracketClose)
+                {
+                    _roundDepth--;
+                }
+                else if (token.Type == CssTokenType.SquareBracketOpen)
+                {
+                    _squareDepth++;
+                }
+                else if (token.Type == CssTokenType.SquareBracketClose)
+                {
+                    _squareDepth--;
+                }
+
+                _branchHasTokens = true;
+
+                if (_branch._valid)
+                {
+                    _branch.Apply(token);
+                }
+
+                return false;
+            }
+
+            private void FlushBranch()
+            {
+                if (_branchHasTokens && _branch.IsValid && _branch.GetResult() is { } sel)
+                {
+                    _branches.Add(sel);
+                }
             }
 
             protected abstract String Name { get; }
@@ -845,19 +989,37 @@ namespace AngleSharp.Css.Parser
 
             public override ISelector? Produce()
             {
-                var valid = _selector.IsValid;
-                // Only null for an invalid argument
-                var sel = _selector.GetResult()!;
-
-                if (valid)
+                if (_parent._nestingExceeded)
                 {
-                    var specificity = sel is ListSelector list && list.Length == 0
-                        ? Priority.Zero
-                        : DecideSpecificity(sel);
-                    return new ArgumentPseudoClassSelector(Name, sel, specificity, negate: false);
+                    return null;
                 }
 
-                return null;
+                ISelector sel;
+
+                if (_branches.Count == 0)
+                {
+                    sel = new ListSelector();
+                }
+                else if (_branches.Count == 1)
+                {
+                    sel = _branches[0];
+                }
+                else
+                {
+                    var list = new ListSelector();
+
+                    for (var i = 0; i < _branches.Count; i++)
+                    {
+                        list.Add(_branches[i]);
+                    }
+
+                    sel = list;
+                }
+
+                var specificity = sel is ListSelector empty && empty.Length == 0
+                    ? Priority.Zero
+                    : DecideSpecificity(sel);
+                return new ArgumentPseudoClassSelector(Name, sel, specificity, negate: false);
             }
         }
 

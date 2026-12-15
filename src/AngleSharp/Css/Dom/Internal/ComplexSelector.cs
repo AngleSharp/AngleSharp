@@ -131,6 +131,21 @@ namespace AngleSharp.Css.Dom
 
         public CssCombinatorKind GetKind(Int32 index) => _combinators[index].Kind;
 
+        internal ComplexSelector PrependScopeDescendant()
+        {
+            var anchored = new ComplexSelector();
+            anchored.AppendSelector(ScopePseudoClassSelector.Instance, CssCombinator.Descendant);
+
+            for (var i = 0; i < _combinators.Count; i++)
+            {
+                anchored._combinators.Add(_combinators[i]);
+            }
+
+            anchored.IsReady = IsReady;
+            anchored.ContainsHas = ContainsHas;
+            return anchored;
+        }
+
         public void ConcludeSelector(ISelector selector)
         {
             if (!IsReady)

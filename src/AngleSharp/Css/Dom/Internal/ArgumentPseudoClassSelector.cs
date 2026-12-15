@@ -36,8 +36,6 @@ namespace AngleSharp.Css.Dom
 
         public void Accept(ISelectorVisitor visitor) => visitor.PseudoClass(Code);
 
-        // The argument is matched against the document element as scope rather than the one
-        // given, exactly as the predicate (via SelectorExtensions.Match) always did.
-        public Boolean Match(IElement element, IElement? scope) => _argument.Match(element) != _negate;
+        public Boolean Match(IElement element, IElement? scope) => _argument.Match(element, scope) != _negate;
     }
 }
