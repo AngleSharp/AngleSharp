@@ -10,17 +10,33 @@ namespace AngleSharp.Core.Tests.Html
     {
         [TestCase("date", "foobar", "")]
         [TestCase("date", "2020-01-31", "2020-01-31")]
+        [TestCase("date", "0000-01-01", "")]
+        [TestCase("date", "999999999999-01-01", "")]
         [TestCase("month", "foobar", "")]
         [TestCase("month", "2020-01", "2020-01")]
+        [TestCase("month", "0000-01", "")]
+        [TestCase("month", "999999999999-01", "")]
         [TestCase("week", "foobar", "")]
         [TestCase("week", "2020-W05", "2020-W05")]
+        [TestCase("week", "0000-W01", "")]
+        [TestCase("week", "999999999999-W01", "")]
         [TestCase("time", "foobar", "")]
         [TestCase("time", "12:30", "12:30")]
+        [TestCase("time", "12:00:00.a", "")]
+        [TestCase("time", "12:00:00.1234567890", "12:00:00.1234567890")]
         [TestCase("datetime-local", "foobar", "")]
         [TestCase("datetime-local", "2024-05-03T13:05", "2024-05-03T13:05")]
         [TestCase("datetime-local", "2024-05-03T13:05:30", "2024-05-03T13:05:30")]
+        [TestCase("datetime-local", "0000-01-01T12:00", "")]
+        [TestCase("datetime-local", "999999999999-01-01T12:00", "")]
+        [TestCase("datetime-local", "2024-05-03T12:00:00.a", "")]
+        [TestCase("datetime", "0000-01-01T12:00Z", "")]
+        [TestCase("datetime", "999999999999-01-01T12:00Z", "")]
+        [TestCase("datetime", "9999-12-31T23:59+23:59", "")]
+        [TestCase("datetime", "0001-01-01T00:00-23:59", "")]
         [TestCase("number", "foobar", "")]
         [TestCase("number", "1e3", "1e3")]
+        [TestCase("number", "1e500", "")]
         [TestCase("number", ".5", ".5")]
         [TestCase("number", "\uFF11\uFF12\uFF13", "")]
         [TestCase("range", "foobar", "50")]
@@ -53,6 +69,20 @@ namespace AngleSharp.Core.Tests.Html
             var input = (IHtmlInputElement)document.QuerySelector("input");
             Assert.AreEqual("-117", input.Value);
             Assert.IsFalse(input.Validity.IsStepMismatch);
+        }
+
+        [TestCase("1e30", "1", "0", false)]
+        [TestCase("-1e30", "1", "0", false)]
+        [TestCase("5e28", "1", "-5e28", false)]
+        [TestCase("1e30", "1e29", "0", false)]
+        [TestCase("1.5e30", "1e30", "0", true)]
+        public void LargeNumberInputCheckValidityDoesNotOverflowDecimal(string value, string step, string min, bool expectedStepMismatch)
+        {
+            var document = $"<input type=number value='{value}' step='{step}' min='{min}'>".ToHtmlDocument();
+            var input = (IHtmlInputElement)document.QuerySelector("input");
+
+            Assert.DoesNotThrow(() => input.CheckValidity());
+            Assert.AreEqual(expectedStepMismatch, input.Validity.IsStepMismatch);
         }
 
         [TestCase("url", "foo", "http://foo.org")]

@@ -150,11 +150,46 @@ namespace AngleSharp.Html.InputTypes
         /// </summary>
         protected Boolean IsStepMismatch()
         {
-            var step = (Decimal)GetStep();
-            var value = (Decimal)(ConvertToNumber(_input.Value) ?? 0);
-            var offset = (Decimal)GetStepBase();
+            const Double SafeDecimalLimit = 7.922816251426432e28;
+            var stepDouble = GetStep();
+            var valueDouble = ConvertToNumber(_input.Value) ?? 0.0;
+            var offsetDouble = GetStepBase();
 
-            return step != Decimal.Zero && (value - offset) % step != Decimal.Zero;
+            if (stepDouble == 0.0 ||
+                Double.IsNaN(stepDouble) || Double.IsInfinity(stepDouble) ||
+                Double.IsNaN(valueDouble) || Double.IsInfinity(valueDouble) ||
+                Double.IsNaN(offsetDouble) || Double.IsInfinity(offsetDouble))
+            {
+                return false;
+            }
+
+            if (Math.Abs(stepDouble) < SafeDecimalLimit &&
+                Math.Abs(valueDouble) < SafeDecimalLimit &&
+                Math.Abs(offsetDouble) < SafeDecimalLimit &&
+                Math.Abs(valueDouble - offsetDouble) < SafeDecimalLimit)
+            {
+                var step = (Decimal)stepDouble;
+                var value = (Decimal)valueDouble;
+                var offset = (Decimal)offsetDouble;
+
+                return step != Decimal.Zero && (value - offset) % step != Decimal.Zero;
+            }
+
+            var diff = valueDouble - offsetDouble;
+
+            if (Double.IsInfinity(diff) || Double.IsNaN(diff))
+            {
+                return false;
+            }
+
+            var quotient = diff / stepDouble;
+
+            if (Double.IsInfinity(quotient) || Double.IsNaN(quotient))
+            {
+                return false;
+            }
+
+            return Math.Abs(quotient - Math.Round(quotient)) > 1e-12;
         }
 
         /// <summary>
@@ -328,9 +363,13 @@ namespace AngleSharp.Html.InputTypes
         /// </summary>
         protected static Double? ToNumber(String? value)
         {
-            if (!String.IsNullOrEmpty(value) && NumberPattern.IsMatch(value))
+            if (!String.IsNullOrEmpty(value) &&
+                NumberPattern.IsMatch(value) &&
+                Double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var result) &&
+                !Double.IsInfinity(result) &&
+                !Double.IsNaN(result))
             {
-                return Double.Parse(value, CultureInfo.InvariantCulture);
+                return result;
             }
 
             return null;
@@ -390,8 +429,16 @@ namespace AngleSharp.Html.InputTypes
                             position++;
                         }
 
-                        var fraction = value.Substring(start, position - start);
-                        ms = Int32.Parse(fraction, CultureInfo.InvariantCulture) * (Int32)Math.Pow(10, 3 - fraction.Length);
+                        var length = position - start;
+
+                        if (length == 0)
+                        {
+                            return null;
+                        }
+
+                        var msDigits = Math.Min(length, 3);
+                        var fraction = value.Substring(start, msDigits);
+                        ms = Int32.Parse(fraction, CultureInfo.InvariantCulture) * (Int32)Math.Pow(10, 3 - msDigits);
                     }
                 }
 
@@ -446,7 +493,7 @@ namespace AngleSharp.Html.InputTypes
         /// </summary>
         protected static Boolean IsLegalYear(Int32 value)
         {
-            return value >= 0 && value <= 9999;
+            return value >= 1 && value <= 9999;
         }
 
         /// <summary>
