@@ -277,21 +277,26 @@ namespace AngleSharp.Dom
             {
                 var parentNode = Parent;
 
-                if (parentNode != null)
+                if (parentNode is null)
                 {
-                    switch (parentNode.NodeType)
-                    {
-                        case NodeType.Document:
-                            throw new DomException(DomError.NoModificationAllowed);
-                        case NodeType.DocumentFragment:
-                            parentNode = new Html.Dom.HtmlBodyElement(Owner);
-                            break;
-                    }
+                    throw new DomException(DomError.NotSupported);
                 }
 
-                var parent = parentNode as Element ?? throw new DomException(DomError.NotSupported);
-                parent.InsertChild(parent.IndexOf(this), new DocumentFragment(parent, value));
-                parent.RemoveChild(this);
+                Element contextElement;
+
+                switch (parentNode.NodeType)
+                {
+                    case NodeType.Document:
+                        throw new DomException(DomError.NoModificationAllowed);
+                    case NodeType.DocumentFragment:
+                        contextElement = new Html.Dom.HtmlBodyElement(Owner);
+                        break;
+                    default:
+                        contextElement = parentNode as Element ?? throw new DomException(DomError.NotSupported);
+                        break;
+                }
+
+                parentNode.ReplaceChild(new DocumentFragment(contextElement, value), this);
             }
         }
 

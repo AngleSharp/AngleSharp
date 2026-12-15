@@ -1803,5 +1803,65 @@ namespace AngleSharp.Core.Tests.Library
             Assert.IsTrue(root.Contains(current));
             Assert.IsFalse(current.Contains(root));
         }
+
+        [Test]
+        public void OuterHtmlSetterWorksInsideDocumentFragment()
+        {
+            var document = "<div></div>".ToHtmlDocument();
+            var fragment = document.CreateDocumentFragment();
+            var before = document.CreateElement("b");
+            var target = document.CreateElement("p");
+            var after = document.CreateElement("i");
+            fragment.AppendChild(before);
+            fragment.AppendChild(target);
+            fragment.AppendChild(after);
+
+            target.OuterHtml = "<span>ok</span><em>two</em>";
+
+            Assert.AreEqual(4, fragment.ChildNodes.Length);
+            Assert.AreEqual("<b></b><span>ok</span><em>two</em><i></i>", fragment.ChildNodes.ToHtml());
+            Assert.IsNull(target.Parent);
+        }
+
+        [Test]
+        public void OuterHtmlSetterWorksInsideTemplateContent()
+        {
+            var document = "<template><p>old</p></template>".ToHtmlDocument();
+            var template = (IHtmlTemplateElement)document.QuerySelector("template");
+            var target = template.Content.QuerySelector("p");
+
+            target.OuterHtml = "<div>replaced</div>";
+
+            Assert.AreEqual("<div>replaced</div>", template.InnerHtml);
+            Assert.IsNull(target.Parent);
+        }
+
+        [Test]
+        public void OuterHtmlSetterWorksInsideShadowRoot()
+        {
+            var document = "<div id=host></div>".ToHtmlDocument();
+            var host = document.GetElementById("host");
+            var shadow = host.AttachShadow(ShadowRootMode.Open);
+            var target = document.CreateElement("p");
+            shadow.AppendChild(target);
+
+            target.OuterHtml = "<span>shadow</span>";
+
+            Assert.AreEqual("<span>shadow</span>", shadow.InnerHtml);
+            Assert.IsNull(target.Parent);
+        }
+
+        [Test]
+        public void OuterHtmlSetterStillRejectsDocumentChildAndDetachedElement()
+        {
+            var document = "<html><body></body></html>".ToHtmlDocument();
+            var detached = document.CreateElement("div");
+
+            var docErr = Assert.Throws<DomException>(() => document.DocumentElement.OuterHtml = "<p></p>");
+            Assert.AreEqual((Int32)DomError.NoModificationAllowed, docErr.Code);
+
+            var detachedErr = Assert.Throws<DomException>(() => detached.OuterHtml = "<p></p>");
+            Assert.AreEqual((Int32)DomError.NotSupported, detachedErr.Code);
+        }
     }
 }
