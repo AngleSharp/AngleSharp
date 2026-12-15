@@ -76,17 +76,13 @@ namespace AngleSharp.Io.Processors
             return null;
         }
 
-        // the addresses of the documents around the frame, as far as they have one
+        // the addresses of the documents around the frame, preserving opaque/empty origins so
+        // frame-ancestors 'none' and SAMEORIGIN cannot be bypassed by an opaque embedder
         private static IEnumerable<Url> GetAncestors(IDocument? document)
         {
             for (var current = document; current is not null; current = current.Context?.Parent?.Active)
             {
-                var address = new Url(current.DocumentUri ?? String.Empty);
-
-                if (!address.IsInvalid && address.Origin is { Length: > 0 })
-                {
-                    yield return address;
-                }
+                yield return new Url(current.DocumentUri ?? String.Empty);
             }
         }
 
@@ -117,7 +113,12 @@ namespace AngleSharp.Io.Processors
             // a scheme, e.g. https:
             if (source.EndsWith(":", StringComparison.Ordinal))
             {
-                return ancestor.Scheme.Isi(source.Substring(0, source.Length - 1));
+                return !ancestor.IsInvalid && ancestor.Scheme.Isi(source.Substring(0, source.Length - 1));
+            }
+
+            if (ancestor.IsInvalid || ancestor.Origin is not { Length: > 0 })
+            {
+                return false;
             }
 
             var rest = source;

@@ -4,6 +4,7 @@ namespace AngleSharp.Browser
     using AngleSharp.Html.Dom;
     using AngleSharp.Text;
     using System;
+    using System.Globalization;
     using System.Threading.Tasks;
 
     /// <summary>
@@ -29,11 +30,17 @@ namespace AngleSharp.Browser
             if (metaValue.Isi("refresh"))
             {
                 var document = element.Owner!;
-                var content = element.Content!;
+                var content = element.Content;
+
+                if (String.IsNullOrEmpty(content))
+                {
+                    return;
+                }
+
                 var baseUrl = new Url(document.DocumentUri);
                 var redirectUrl = baseUrl;
-                var delay = content;
-                var sepIndex = content.IndexOf(';');
+                var delay = content!;
+                var sepIndex = content!.IndexOf(';');
 
                 if (sepIndex >= 0)
                 {
@@ -42,7 +49,7 @@ namespace AngleSharp.Browser
 
                     if (rest.StartsWith("url=", StringComparison.OrdinalIgnoreCase))
                     {
-                        var relativeUrl = rest.Substring(4);
+                        var relativeUrl = rest.Substring(4).Trim();
 
                         if (relativeUrl.Length > 0)
                         {
@@ -51,11 +58,13 @@ namespace AngleSharp.Browser
                     }
                 }
 
-                if (Int32.TryParse(delay, out var delaySeconds))
+                if (Int32.TryParse(delay.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var delaySeconds) &&
+                    delaySeconds >= 0 &&
+                    _shouldRefresh.Invoke(redirectUrl))
                 {
-                    var delayTime = TimeSpan.FromSeconds(delaySeconds);
+                    var delayMilliseconds = (Int32)Math.Min((Int64)delaySeconds * 1000L, Int32.MaxValue);
 
-                    Task.Delay(delayTime)
+                    Task.Delay(delayMilliseconds)
                         .ContinueWith(_ => document.Location.Assign(redirectUrl.Href));
                 }
             }

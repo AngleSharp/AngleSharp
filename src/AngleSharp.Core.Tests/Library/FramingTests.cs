@@ -209,5 +209,76 @@ namespace AngleSharp.Core.Tests.Library
                 Assert.IsNotNull(frame, $"Lost in round {i}.");
             }
         }
+
+        [TestCase("Content-Security-Policy", "frame-ancestors 'none'")]
+        [TestCase("Content-Security-Policy", "frame-ancestors 'self'")]
+        [TestCase("Content-Security-Policy", "frame-ancestors https://a.test")]
+        [TestCase("X-Frame-Options", "SAMEORIGIN")]
+        public async Task OpaqueOriginEmbedderCannotBypassFramingPolicy(String header, String value)
+        {
+            var context = CreateContext(address =>
+            {
+                var headers = new Dictionary<String, String>
+                {
+                    ["Content-Type"] = "text/html",
+                    [header] = value,
+                };
+                return ("<!doctype html><title>framed</title>", headers);
+            });
+
+            var page = await context.OpenAsync(req => req
+                .Address("about:blank")
+                .Content("<!doctype html><iframe id=f src=\"https://b.test/f\"></iframe>"));
+            var frame = ((IHtmlInlineFrameElement)page.GetElementById("f")).ContentDocument;
+
+            Assert.IsNull(frame);
+        }
+
+        [TestCase("<meta http-equiv=\"refresh\">")]
+        [TestCase("<meta http-equiv=\"refresh\" content=\"-5; url=https://other.test/\">")]
+        [TestCase("<meta http-equiv=\"refresh\" content=\"2147483647; url=https://other.test/\">")]
+        public void RefreshMetaHandlerDoesNotThrowOnMissingOrInvalidContent(String metaTag)
+        {
+            var config = Configuration.Default.WithMetaRefresh();
+            var context = BrowsingContext.New(config);
+
+            Assert.DoesNotThrowAsync(() => context.OpenAsync(req => req
+                .Address("https://a.test/")
+                .Content($"<!doctype html><head>{metaTag}</head><body></body>")));
+        }
+
+        [Test]
+        public async Task RefreshMetaHandlerInvokesPredicateAndBlocksDisallowedRefresh()
+        {
+            var checkedUrls = new List<String>();
+            var navigated = false;
+            var config = Configuration.Default
+                .With(new VirtualRequester(req =>
+                {
+                    navigated = true;
+                    return new DefaultResponse
+                    {
+                        Address = req.Address,
+                        StatusCode = System.Net.HttpStatusCode.OK,
+                        Content = new MemoryStream(Encoding.UTF8.GetBytes("<html></html>")),
+                        Headers = new Dictionary<String, String> { ["Content-Type"] = "text/html" },
+                    };
+                }))
+                .WithDefaultLoader()
+                .WithMetaRefresh(url =>
+                {
+                    checkedUrls.Add(url.Href);
+                    return false;
+                });
+
+            var context = BrowsingContext.New(config);
+            await context.OpenAsync(req => req
+                .Address("https://a.test/")
+                .Content("<!doctype html><head><meta http-equiv=\"refresh\" content=\"0; url=https://blocked.test/next\"></head>"));
+            await Task.Delay(150);
+
+            Assert.AreEqual(new[] { "https://blocked.test/next" }, checkedUrls);
+            Assert.IsFalse(navigated, "Predicate returning false must prevent refresh navigation");
+        }
     }
 }
