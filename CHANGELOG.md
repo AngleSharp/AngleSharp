@@ -1,3 +1,7 @@
+# 1.11.2
+
+Released on tbd.
+
 # 1.11.1
 
 Released on Sunday, December 6 2026.
