@@ -5,9 +5,11 @@ namespace AngleSharp.Html.Forms.Submitters.Json
     using AngleSharp.Text;
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
 
     abstract class JsonStep
     {
+        private const Int32 MaxArrayIndex = 10000;
         public Boolean Append { get; set; }
 
         public JsonStep Next { get; set; }
@@ -64,7 +66,17 @@ namespace AngleSharp.Html.Forms.Submitters.Json
                         return FailedJsonSteps(path);
                     }
 
-                    steps.Add(new ArrayStep(path.Substring(start, index - start).ToInteger(0)));
+                    var raw = path.Substring(start, index - start);
+
+                    if (Int32.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var arrayIndex) && arrayIndex <= MaxArrayIndex)
+                    {
+                        steps.Add(new ArrayStep(arrayIndex));
+                    }
+                    else
+                    {
+                        steps.Add(new ObjectStep(raw));
+                    }
+
                     index++;
                 }
                 else

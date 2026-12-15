@@ -1215,5 +1215,39 @@ namespace AngleSharp.Core.Tests.Library
                 Assert.AreEqual("Login", rows[2].QuerySelector("td").TextContent);
             }
         }
+
+        [Test]
+        public void MultipartFormDataEscapesQuotesAndLineBreaksInHeaders()
+        {
+            var fds = new FormDataSet();
+            fds.Append("field\"\r\nX-Injected: evil", "value", "text");
+            var file = new FileEntry("bad\"\r\nname.txt", new MemoryStream(Encoding.UTF8.GetBytes("data")));
+            fds.Append("up\"file\r\n", file, "file");
+
+            using var stream = fds.AsMultipart(null, Encoding.UTF8);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var body = reader.ReadToEnd();
+
+            StringAssert.Contains("name=\"field%22%0D%0AX-Injected: evil\"", body);
+            StringAssert.Contains("name=\"up%22file%0D%0A\"; filename=\"bad%22%0D%0Aname.txt\"", body);
+            StringAssert.DoesNotContain("\r\nX-Injected:", body);
+        }
+
+        [Test]
+        public void JsonFormDataEscapesObjectKeysAndBoundsSparseArrayIndices()
+        {
+            var fds = new FormDataSet();
+            fds.Append("a\",\"admin\":true,\"b", "x", "text");
+            fds.Append("arr[2000000000]", "y", "text");
+
+            using var stream = fds.AsJson();
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var json = reader.ReadToEnd();
+
+            var parsed = Newtonsoft.Json.Linq.JObject.Parse(json);
+            Assert.IsNull(parsed["admin"], "Key injection must not create an extra JSON property");
+            Assert.AreEqual("x", (String)parsed["a\",\"admin\":true,\"b"]);
+            Assert.AreEqual("y", (String)parsed["arr"]["2000000000"]);
+        }
     }
 }

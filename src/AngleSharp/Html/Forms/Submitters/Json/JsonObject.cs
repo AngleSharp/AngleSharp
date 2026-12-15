@@ -30,12 +30,43 @@ namespace AngleSharp.Html.Forms.Submitters.Json
                     sb.Append(Symbols.Comma);
                 }
 
-                sb.Append(Symbols.DoubleQuote).Append(property.Key).Append(Symbols.DoubleQuote);
+                sb.Append(Symbols.DoubleQuote);
+                AppendEscaped(sb, property.Key);
+                sb.Append(Symbols.DoubleQuote);
                 sb.Append(Symbols.Colon).Append(property.Value!.ToString());
                 needsComma = true;
             }
 
             return sb.Append(Symbols.CurlyBracketClose).ToPool();
+        }
+
+        private static void AppendEscaped(System.Text.StringBuilder sb, String value)
+        {
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\b': sb.Append("\\b"); break;
+                    case '\f': sb.Append("\\f"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (c < 0x20)
+                        {
+                            sb.Append("\\u").Append(((Int32)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                        }
+                        else
+                        {
+                            sb.Append(c);
+                        }
+                        break;
+                }
+            }
         }
     }
 }

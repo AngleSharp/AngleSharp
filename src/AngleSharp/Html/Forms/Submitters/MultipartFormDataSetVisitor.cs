@@ -39,7 +39,7 @@ namespace AngleSharp.Html.Forms.Submitters
             {
                 _writers.Add(stream =>
                 {
-                    stream.WriteLine("Content-Disposition: form-data; name=\"{0}\"", _htmlEncoder.Encode(entry.Name, _encoding));
+                    stream.WriteLine("Content-Disposition: form-data; name=\"{0}\"", EscapeHeaderParam(_htmlEncoder.Encode(entry.Name, _encoding)));
                     stream.WriteLine();
                     stream.WriteLine(_htmlEncoder.Encode(value, _encoding));
                 });
@@ -55,8 +55,8 @@ namespace AngleSharp.Html.Forms.Submitters
                     var hasContent = content != null && content?.Name != null && content.Type != null && content.Body != null;
 
                     stream.WriteLine("Content-Disposition: form-data; name=\"{0}\"; filename=\"{1}\"",
-                        _htmlEncoder.Encode(entry.Name, _encoding), _htmlEncoder.Encode(fileName, _encoding));
-                    stream.WriteLine("Content-Type: {0}", contentType);
+                        EscapeHeaderParam(_htmlEncoder.Encode(entry.Name, _encoding)), EscapeHeaderParam(_htmlEncoder.Encode(fileName, _encoding)));
+                    stream.WriteLine("Content-Type: {0}", SanitizeHeaderValue(contentType));
                     stream.WriteLine();
 
                     if (hasContent)
@@ -68,6 +68,39 @@ namespace AngleSharp.Html.Forms.Submitters
                     stream.WriteLine();
                 });
             }
+        }
+
+        private static String EscapeHeaderParam(String? value)
+        {
+            if (String.IsNullOrEmpty(value))
+            {
+                return String.Empty;
+            }
+
+            if (value!.IndexOfAny(['"', '\r', '\n']) < 0)
+            {
+                return value;
+            }
+
+            return value
+                .Replace("\r", "%0D")
+                .Replace("\n", "%0A")
+                .Replace("\"", "%22");
+        }
+
+        private static String SanitizeHeaderValue(String? value)
+        {
+            if (String.IsNullOrEmpty(value))
+            {
+                return String.Empty;
+            }
+
+            if (value!.IndexOfAny(['\r', '\n']) < 0)
+            {
+                return value;
+            }
+
+            return value.Replace("\r", String.Empty).Replace("\n", String.Empty);
         }
 
         public void Serialize(StreamWriter stream)
