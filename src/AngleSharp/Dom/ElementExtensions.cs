@@ -278,7 +278,17 @@ namespace AngleSharp.Dom
         {
             var id = element.Id;
             var hash = element.Owner?.Location.Hash;
-            return !String.IsNullOrEmpty(id) && hash != null && String.Compare(id, 0, hash, hash.Length > 0 ? 1 : 0, Int32.MaxValue) == 0;
+
+            if (String.IsNullOrEmpty(id) || String.IsNullOrEmpty(hash))
+            {
+                return false;
+            }
+
+            // https://html.spec.whatwg.org/#select-the-indicated-part
+            // the fragment is tried as it is, and then percent-decoded
+            var fragment = hash.AsSpan(1);
+            return fragment.SequenceEqual(id.AsSpan()) ||
+                (fragment.IndexOf(Symbols.Percent) >= 0 && Url.Utf8PercentDecode(fragment.ToString()).Is(id));
         }
 
         /// <summary>

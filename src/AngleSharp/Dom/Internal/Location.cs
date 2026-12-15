@@ -75,9 +75,12 @@ namespace AngleSharp.Dom
                     }
                 }
 
-                if (!value.Is(_url.Fragment))
+                // compared after the assignment, since the URL stores the fragment percent-encoded
+                var fragment = _url.Fragment;
+                _url.Fragment = value;
+
+                if (!fragment.Is(_url.Fragment))
                 {
-                    _url.Fragment = value;
                     RaiseHashChanged(old);
                 }
             }

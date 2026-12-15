@@ -621,10 +621,20 @@ namespace AngleSharp.Dom
             _path = baseUrl._path;
             _query = baseUrl._query;
             _port = baseUrl._port;
+            _username = baseUrl._username;
+            _password = baseUrl._password;
             _relative = ProtocolNames.IsRelative(_scheme);
             // a relative reference keeps the base's form, but always gets a path
             _noAuthority = baseUrl._noAuthority;
             _pathless = false;
+        }
+
+        private void ClearAuthority()
+        {
+            _username = null;
+            _password = null;
+            _host = String.Empty;
+            _port = String.Empty;
         }
 
         private Boolean ParseScheme(String input, Int32 length, Boolean onlyScheme = false)
@@ -654,15 +664,13 @@ namespace AngleSharp.Dom
 
                             if (_scheme.Is(ProtocolNames.File))
                             {
-                                _host = String.Empty;
-                                _port = String.Empty;
+                                ClearAuthority();
                                 _query = null;
                                 return RelativeState(input, index + 1, length);
                             }
                             else if (!_relative)
                             {
-                                _host = String.Empty;
-                                _port = String.Empty;
+                                ClearAuthority();
                                 _path = String.Empty;
                                 _query = null;
 
@@ -717,8 +725,6 @@ namespace AngleSharp.Dom
             // the data stays the text after the scheme, as for an opaque URL
             _schemeData = ReadSchemeData(input, index, length, out _);
             _relative = true;
-            _username = null;
-            _password = null;
 
             if (index + 1 < length && input[index + 1] == Symbols.Solidus)
             {
@@ -977,13 +983,30 @@ namespace AngleSharp.Dom
             }
             else if (span != 0)
             {
-                if (!TrySanatizeHost(input, start, span, out _host))
+                if (!TrySetHost(input, start, span))
                 {
                     return false;
                 }
             }
 
             return ParsePath(input, index, length);
+        }
+
+        private Boolean TrySetHost(String input, Int32 start, Int32 length)
+        {
+            if (!TrySanatizeHost(input, start, length, out _host))
+            {
+                return false;
+            }
+
+            // https://url.spec.whatwg.org/#file-host-state
+            // the local machine is the empty host of a file URL
+            if (_scheme.Is(ProtocolNames.File) && _host.Is("localhost"))
+            {
+                _host = String.Empty;
+            }
+
+            return true;
         }
 
         private Boolean ParseHostName(String input, Int32 index, Int32 length, Boolean onlyHost = false, Boolean onlyPort = false)
@@ -1011,7 +1034,7 @@ namespace AngleSharp.Dom
                             break;
                         }
 
-                        if (!TrySanatizeHost(input, start, index - start, out _host))
+                        if (!TrySetHost(input, start, index - start))
                         {
                             return false;
                         }
@@ -1027,7 +1050,7 @@ namespace AngleSharp.Dom
                     case Symbols.ReverseSolidus:
                     case Symbols.Num:
                     case Symbols.QuestionMark:
-                        if (!TrySanatizeHost(input, start, index - start, out _host))
+                        if (!TrySetHost(input, start, index - start))
                         {
                             return false;
                         }
@@ -1046,7 +1069,7 @@ namespace AngleSharp.Dom
                 index++;
             }
 
-            if (!TrySanatizeHost(input, start, index - start, out _host))
+            if (!TrySetHost(input, start, index - start))
             {
                 return false;
             }
@@ -1066,6 +1089,7 @@ namespace AngleSharp.Dom
         private Boolean ParsePort(String input, Int32 index, Int32 length, Boolean onlyPort = false)
         {
             var start = index;
+            var port = 0;
 
             while (index < length)
             {
@@ -1075,17 +1099,24 @@ namespace AngleSharp.Dom
                 {
                     break;
                 }
-                else if (c.IsDigit())
-                {
-                    index++;
-                }
-                else
+                else if (!c.IsDigit())
                 {
                     return false;
                 }
+
+                port = port * 10 + (c - '0');
+
+                // https://url.spec.whatwg.org/#port-state
+                // checked per digit, so that the number cannot overflow
+                if (port > UInt16.MaxValue)
+                {
+                    return false;
+                }
+
+                index++;
             }
 
-            _port = SanatizePort(input, start, index - start);
+            _port = index == start ? String.Empty : port.ToString(CultureInfo.InvariantCulture);
 
             if (PortNumbers.GetDefaultPort(_scheme) == _port)
             {
@@ -1324,14 +1355,14 @@ namespace AngleSharp.Dom
             {
                 var c = input[index];
 
-                switch (c)
+                if (c.IsNormalFragmentCharacter())
                 {
-                    case Symbols.EndOfFile:
-                    case Symbols.Null:
-                        break;
-                    default:
-                        buffer.Append(c);
-                        break;
+                    buffer.Append(c);
+                }
+                else if (!(c is Symbols.Tab or Symbols.LineFeed or Symbols.CarriageReturn))
+                {
+                    // the parser never sees a tab or newline, but the setters hand over the raw value
+                    index += Utf8PercentEncode(buffer, input, index);
                 }
 
                 index++;
@@ -1465,12 +1496,14 @@ namespace AngleSharp.Dom
             {
                 switch (cc)
                 {
-                    // U+0000, U+0009, U+000A, U+000D, U+0020, "#", "%", "/", ":", "?", "@", "[", "\", and "]"'
-                    case Symbols.Null:
-                    case Symbols.Tab:
-                    case Symbols.Space:
-                    case Symbols.LineFeed:
-                    case Symbols.CarriageReturn:
+                    // https://url.spec.whatwg.org/#forbidden-domain-code-point
+                    // C0 controls, U+0020, "#", "%", "/", ":", "<", ">", "?", "@", "[", "\", "]", "^", "|", and U+007F
+                    case <= Symbols.Space:
+                    case (Char)0x7f:
+                    case Symbols.LessThan:
+                    case Symbols.GreaterThan:
+                    case Symbols.Accent:
+                    case Symbols.Pipe:
                     case Symbols.Num:
                     case Symbols.Percent:
                     case Symbols.Solidus:
@@ -1551,12 +1584,62 @@ namespace AngleSharp.Dom
 
             if (IPAddress.TryParse(value, out var address) && address.AddressFamily == AddressFamily.InterNetworkV6)
             {
-                parsedValue = address.ToString().ToLowerInvariant();
+                parsedValue = SerializeIpv6Address(address);
                 return true;
             }
 
             parsedValue = value;
             return false;
+        }
+
+        private static String SerializeIpv6Address(IPAddress address)
+        {
+            // https://url.spec.whatwg.org/#concept-ipv6-serializer
+            // unlike IPAddress.ToString, which writes some addresses with a dotted IPv4 tail
+            var bytes = address.GetAddressBytes();
+            var zerosStart = -1;
+            var zerosLength = 1;
+
+            // the first longest run of at least two zero pieces is compressed
+            for (var i = 0; i < 8; i++)
+            {
+                var end = i;
+
+                while (end < 8 && bytes[2 * end] == 0 && bytes[2 * end + 1] == 0)
+                {
+                    end++;
+                }
+
+                if (end - i > zerosLength)
+                {
+                    zerosStart = i;
+                    zerosLength = end - i;
+                }
+
+                i = end;
+            }
+
+            var buffer = StringBuilderPool.Obtain();
+
+            for (var i = 0; i < 8; i++)
+            {
+                if (i == zerosStart)
+                {
+                    buffer.Append("::");
+                    i += zerosLength - 1;
+                    continue;
+                }
+
+                if (i > 0 && i != zerosStart + zerosLength)
+                {
+                    buffer.Append(Symbols.Colon);
+                }
+
+                var piece = (bytes[2 * i] << 8) | bytes[2 * i + 1];
+                buffer.Append(piece.ToString("x", CultureInfo.InvariantCulture));
+            }
+
+            return buffer.ToPool();
         }
 
         private static Boolean TryParseIpv4Address(String host, out String parsedHost)
@@ -1693,35 +1776,6 @@ namespace AngleSharp.Dom
             return true;
         }
 
-        private static String SanatizePort(String port, Int32 start, Int32 length)
-        {
-            if (length < 128)
-            {
-                return Go(stackalloc Char[length]);
-            }
-            else
-            {
-                return Go(new Char[length]);
-            }
-
-            String Go(Span<Char> chars)
-            {
-                var count = 0;
-                var n = start + length;
-                for (var i = start; i < n; i++)
-                {
-                    if (count == 1 && chars[0] == '0')
-                    {
-                        chars[0] = port[i];
-                    }
-                    else
-                    {
-                        chars[count++] = port[i];
-                    }
-                }
-                return chars.Slice(0, count).ToString();
-            }
-        }
         #endregion
     }
 }
