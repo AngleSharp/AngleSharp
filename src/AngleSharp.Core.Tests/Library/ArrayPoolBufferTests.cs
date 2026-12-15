@@ -166,4 +166,123 @@ public class ArrayPoolBufferTests
         var parser = new AngleSharp.Html.Parser.HtmlParser();
         parser.ParseDocument(html.ToCharArray(), 0);
     }
+
+    [Test]
+    public void RemoveAtEndNearCapacityDoesNotThrow()
+    {
+        using var b = new ArrayPoolBuffer(16);
+        var cap = b.Capacity;
+        b.Append(new String('a', cap).AsSpan());
+
+        b.Remove(cap - 8, 8);
+
+        Assert.AreEqual(cap - 8, b.Length);
+        var first = b.GetDataAndClear();
+        Assert.AreEqual(new String('a', cap - 8), first.ToString());
+
+        // Non-zero _start: fill remaining capacity to the very end and remove from the end
+        b.Append("12345678".AsSpan());
+        b.Remove(2, 6);
+
+        Assert.AreEqual(2, b.Length);
+        Assert.AreEqual("12", b.GetDataAndClear().ToString());
+        Assert.AreEqual(new String('a', cap - 8), first.ToString());
+    }
+
+    [Test]
+    public void RemoveFromMiddlePreservesTailWhenTailLongerThanRemoved()
+    {
+        using var b = new ArrayPoolBuffer(32);
+        b.Append("abcdefghij".AsSpan());
+
+        b.Remove(2, 2);
+
+        Assert.AreEqual(8, b.Length);
+        Assert.AreEqual("abefghij", b.GetDataAndClear().ToString());
+    }
+
+    [Test]
+    public void RemoveFromMiddlePreservesTailWhenTailShorterThanRemoved()
+    {
+        using var b = new ArrayPoolBuffer(16);
+        var cap = b.Capacity;
+        b.Append((new String('a', cap - 2) + "XY").AsSpan());
+
+        b.Remove(cap - 8, 6);
+
+        Assert.AreEqual(cap - 6, b.Length);
+        Assert.AreEqual(new String('a', cap - 8) + "XY", b.GetDataAndClear().ToString());
+    }
+
+    [Test]
+    public void RemoveFromStartPreservesRemainingAndCommittedPrefix()
+    {
+        using var b = new ArrayPoolBuffer(32);
+        b.Append("prefix".AsSpan());
+        var prefix = b.GetDataAndClear();
+
+        b.Append("0123456789".AsSpan());
+        b.Remove(0, 3);
+
+        Assert.AreEqual(7, b.Length);
+        Assert.AreEqual("3456789", b.GetDataAndClear().ToString());
+        Assert.AreEqual("prefix", prefix.ToString());
+    }
+
+    [Test]
+    public void RemoveAllAndRemoveZero()
+    {
+        using var b = new ArrayPoolBuffer(16);
+        b.Append("hello".AsSpan());
+
+        b.Remove(2, 0);
+        b.Remove(5, 0);
+        Assert.AreEqual(5, b.Length);
+
+        b.Remove(0, 5);
+        Assert.AreEqual(0, b.Length);
+        Assert.AreEqual(String.Empty, b.GetDataAndClear().ToString());
+
+        b.Remove(0, 0);
+        Assert.AreEqual(0, b.Length);
+    }
+
+    [Test]
+    public void RemoveThrowsForOutOfRangeArguments()
+    {
+        using var b = new ArrayPoolBuffer(16);
+        b.Append("abcd".AsSpan());
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(-1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(5, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(0, 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(3, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(1, Int32.MaxValue));
+    }
+
+    [Test]
+    public void ParseFragmentInScriptContextAroundBufferBucketBoundariesDoesNotThrow()
+    {
+        var parser = new AngleSharp.Html.Parser.HtmlParser();
+        var doc = parser.ParseDocument(String.Empty);
+        var script = doc.CreateElement("script");
+
+        // Escaped script end tag (ScriptState.EscapedNameEndTag) around 16/1024/2048/4096 bucket boundaries
+        for (var n = 1000; n <= 1025; n++)
+        {
+            var source = "<!--" + new String('a', n) + "</script>";
+            var nodes = parser.ParseFragment(source, script);
+            Assert.AreEqual(1, nodes.Length);
+            Assert.AreEqual(source, nodes[0].TextContent);
+        }
+
+        foreach (var n in new[] { 0, 2, 2029, 4077 })
+        {
+            var source = "<!--" + new String('a', n) + "</script>";
+            var nodes = parser.ParseFragment(source, script);
+            Assert.AreEqual(1, nodes.Length);
+            Assert.AreEqual(source, nodes[0].TextContent);
+        }
+    }
 }
