@@ -1,6 +1,7 @@
 namespace AngleSharp.Core.Tests.Library
 {
     using AngleSharp.Core.Tests.Mocks;
+    using AngleSharp.Dom;
     using AngleSharp.Html;
     using AngleSharp.Html.Parser;
     using NUnit.Framework;
@@ -124,6 +125,33 @@ div.WordSection1 { page: WordSection1 }</style>
             var dom = parser.ParseDocument(html);
             var h = dom.Body.ToHtml();
             Assert.AreEqual("<body><noscript>&lt;</noscript></body>", h);
+        }
+
+        [Test]
+        public void CustomElementIsValueIsEscapedInBothDefaultAndCustomFormatterPaths()
+        {
+            var doc = "<div></div>".ToHtmlDocument();
+            var el = doc.CreateElement("div", new ElementCreationOptions { Is = "x\" data-injected=\"1" });
+
+            var fastHtml = el.OuterHtml;
+            var slowHtml = el.ToHtml(new HtmlMarkupFormatter());
+
+            Assert.AreEqual("<div is=\"x&quot; data-injected=&quot;1\"></div>", fastHtml);
+            Assert.AreEqual(fastHtml, slowHtml);
+
+            var reparsed = fastHtml.ToHtmlDocument().QuerySelector("div");
+            Assert.IsNull(reparsed.GetAttribute("data-injected"));
+            Assert.AreEqual("x\" data-injected=\"1", reparsed.GetAttribute("is"));
+        }
+
+        [Test]
+        public void PlaintextElementSerializesLiteralTextWithoutEscaping()
+        {
+            var doc = "<plaintext><b>hi & bye</b>".ToHtmlDocument();
+            var plaintext = doc.QuerySelector("plaintext");
+
+            Assert.AreEqual("<plaintext><b>hi & bye</b></plaintext>", plaintext.OuterHtml);
+            Assert.AreEqual("<plaintext><b>hi & bye</b></plaintext>", plaintext.ToHtml(new HtmlMarkupFormatter()));
         }
     }
 }

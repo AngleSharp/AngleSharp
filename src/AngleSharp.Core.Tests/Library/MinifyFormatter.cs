@@ -187,5 +187,18 @@ namespace AngleSharp.Core.Tests.Library
             var document = input.ToHtmlDocument();
             return document.ToHtml(formatter ?? new MinifyMarkupFormatter());
         }
+
+        [Test]
+        public void MinifiesEmptyAttributesWithQuotesWhenShouldKeepEmptyAttributesIsTrue()
+        {
+            var formatter = new MinifyMarkupFormatter { ShouldKeepEmptyAttributes = true };
+            var output = Minify("<div data-a=\"\" data-b=\"1\"></div>", formatter);
+
+            Assert.AreEqual("<div data-a=\"\" data-b=1></div>", output);
+
+            var reparsed = output.ToHtmlDocument().QuerySelector("div");
+            Assert.AreEqual("", reparsed.GetAttribute("data-a"));
+            Assert.AreEqual("1", reparsed.GetAttribute("data-b"));
+        }
     }
 }
