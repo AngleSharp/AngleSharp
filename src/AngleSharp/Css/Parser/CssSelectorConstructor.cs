@@ -31,6 +31,15 @@ namespace AngleSharp.Css.Parser
         /// </summary>
         internal const Int32 MaxNestingDepth = 75;
 
+        /// <summary>
+        /// The largest magnitude allowed for the A and B integers in an An+B selector
+        /// (:nth-child(), :nth-last-child(), :nth-of-type(), :nth-last-of-type(),
+        /// :nth-column(), :nth-last-column()). Values outside [-MaxNthValue, MaxNthValue]
+        /// are rejected as invalid so matching arithmetic (k - offset) and serialization
+        /// (-offset) cannot overflow 32-bit signed integers.
+        /// </summary>
+        internal const Int32 MaxNthValue = 1_000_000;
+
         private static readonly Dictionary<String, Func<CssSelectorConstructor, FunctionState>> _pseudoClassFunctionsDict = new(StringComparer.OrdinalIgnoreCase)
         {
             { PseudoClassNames.NthChild, ctx => new ChildFunctionState((step, offset, kind) => new FirstChildSelector(step, offset, kind), ctx, withOptionalSelector: true) },
@@ -1258,8 +1267,7 @@ namespace AngleSharp.Css.Parser
                 if (token.Type == CssTokenType.Dimension)
                 {
                     var integral = token.Data.Remove(token.Data.Length - 1);
-                    _valid = _valid && token.Data.EndsWith("n", StringComparison.OrdinalIgnoreCase) && Int32.TryParse(integral, NumberStyles.Integer, CultureInfo.InvariantCulture, out _step);
-                    _step *= _sign;
+                    _valid = _valid && token.Data.EndsWith("n", StringComparison.OrdinalIgnoreCase) && TryParseNthValue(integral, _sign, out _step);
                     _sign = 1;
                     _state = ParseState.Offset;
                     return false;
@@ -1322,7 +1330,7 @@ namespace AngleSharp.Css.Parser
                     }
                 }
 
-                if (!Int32.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var offset))
+                if (!Int32.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var offset) || offset > MaxNthValue)
                 {
                     return false;
                 }
@@ -1354,7 +1362,7 @@ namespace AngleSharp.Css.Parser
 
                 if (token.Data.Isi(Keywords.Of))
                 {
-                    _valid = _allowOf;
+                    _valid = _valid && _allowOf;
                     _state = ParseState.AfterOf;
                     _nested = _parent.CreateChild(false);
                     return false;
@@ -1385,8 +1393,7 @@ namespace AngleSharp.Css.Parser
 
                 if (token.Type == CssTokenType.Number)
                 {
-                    _valid = _valid && Int32.TryParse(token.Data, NumberStyles.Integer, CultureInfo.InvariantCulture, out _offset);
-                    _offset *= _sign;
+                    _valid = _valid && TryParseNthValue(token.Data, _sign, out _offset);
                     _state = ParseState.BeforeOf;
                     return false;
                 }
@@ -1457,6 +1464,20 @@ namespace AngleSharp.Css.Parser
                 }
 
                 return OnAfterInitialSign(token);
+            }
+
+            private static Boolean TryParseNthValue(String text, Int32 sign, out Int32 value)
+            {
+                if (Int32.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+                    parsed >= -MaxNthValue &&
+                    parsed <= MaxNthValue)
+                {
+                    value = parsed * sign;
+                    return true;
+                }
+
+                value = 0;
+                return false;
             }
 
             private enum ParseState : Byte
