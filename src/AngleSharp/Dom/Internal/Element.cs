@@ -266,7 +266,19 @@ namespace AngleSharp.Dom
         {
             // what a template holds is its content (HTML 4.12.3)
             get => this is Html.Dom.IHtmlTemplateElement template && !HasChildNodes ? template.Content.ChildNodes.ToHtml() : ChildNodes.ToHtml();
-            set => ReplaceAll(new DocumentFragment(this, value), false);
+            set
+            {
+                if (this is Html.Dom.HtmlTemplateElement template)
+                {
+                    var content = (Node)template.Content;
+                    content.ReplaceAll(new DocumentFragment(this, value), false);
+                    Owner?.RefreshBaseUrlForTreeChange(content);
+                }
+                else
+                {
+                    ReplaceAll(new DocumentFragment(this, value), false);
+                }
+            }
         }
 
         /// <inheritdoc />

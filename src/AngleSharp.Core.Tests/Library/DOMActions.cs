@@ -1803,5 +1803,23 @@ namespace AngleSharp.Core.Tests.Library
             Assert.IsTrue(root.Contains(current));
             Assert.IsFalse(current.Contains(root));
         }
+
+        [Test]
+        public void TemplateInnerHtmlReplacesAndClearsExistingContent()
+        {
+            var document = "<template><p>old</p></template>".ToHtmlDocument();
+            var template = (IHtmlTemplateElement)document.QuerySelector("template");
+
+            template.InnerHtml = "<span>new</span>";
+            Assert.AreEqual("<span>new</span>", template.InnerHtml);
+            Assert.AreEqual("<template><span>new</span></template>", template.OuterHtml);
+            Assert.AreEqual(1, template.Content.ChildNodes.Length);
+            Assert.AreSame(template.Content.Owner, template.Content.FirstChild.Owner);
+
+            template.InnerHtml = "";
+            Assert.AreEqual("", template.InnerHtml);
+            Assert.AreEqual("<template></template>", template.OuterHtml);
+            Assert.AreEqual(0, template.Content.ChildNodes.Length);
+        }
     }
 }

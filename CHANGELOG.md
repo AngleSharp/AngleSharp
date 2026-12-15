@@ -2,6 +2,8 @@
 
 Released on tbd.
 
+- Fixed `HtmlTemplateElement.InnerHtml` setter appending to existing template content instead of replacing it @nphungthinh2601
+
 - Improved performance of `TextEncoding.Parse` to scan iteratively in linear time instead of recursing and allocating quadratically (#1452) @nphungthinh2601
 - Fixed `:nth-child()` and related `:nth-*` selectors overflowing on out-of-bounds `An+B` values instead of rejecting them (#1454) @nphungthinh2601
 
