@@ -134,7 +134,8 @@ namespace AngleSharp.Core.Tests.Library
             // As the records of a mutation observer do, which is where the hints then are from
             var other = new NodeList();
 
-            foreach (var node in expected.Reverse())
+            // Not expected.Reverse(), which is the in-place (void) span extension on .NET Framework
+            foreach (var node in Enumerable.Reverse(expected))
             {
                 other.Add((Node)node);
             }
