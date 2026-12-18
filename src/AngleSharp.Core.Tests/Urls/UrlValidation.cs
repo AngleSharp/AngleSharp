@@ -147,8 +147,8 @@ org");
             Assert.AreEqual("21", anchor.Port);
             Assert.AreEqual("/%20b%20", anchor.PathName);
             Assert.AreEqual("?%20d%20", anchor.Search);
-            Assert.AreEqual("# e", anchor.Hash);
-            Assert.AreEqual("http://f:21/%20b%20?%20d%20# e", anchor.Href);
+            Assert.AreEqual("#%20e", anchor.Hash);
+            Assert.AreEqual("http://f:21/%20b%20?%20d%20#%20e", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -257,13 +257,11 @@ org");
             element.Href = @"http://example.org/foo/bar";
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"http://f:999999/c");
-            Assert.AreEqual("http:", anchor.Protocol);
-            Assert.AreEqual("f", anchor.HostName);
-            Assert.AreEqual("999999", anchor.Port);
-            Assert.AreEqual("/c", anchor.PathName);
-            Assert.AreEqual("", anchor.Search);
-            Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("http://f:999999/c", anchor.Href);
+            // 999999 does not fit in a port, so the URL does not parse
+            Assert.IsTrue(new Url(new Url(element.Href), "http://f:999999/c").IsInvalid);
+            Assert.AreEqual("", anchor.HostName);
+            Assert.AreEqual("", anchor.Port);
+            Assert.AreEqual("", anchor.PathName);
             Assert.IsNotNull(document);
         }
 
@@ -1592,8 +1590,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/foo/bar", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
-            Assert.AreEqual("#β", anchor.Hash);
-            Assert.AreEqual("http://example.org/foo/bar#β", anchor.Href);
+            Assert.AreEqual("#%CE%B2", anchor.Hash);
+            Assert.AreEqual("http://example.org/foo/bar#%CE%B2", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -1892,12 +1890,12 @@ org");
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"file://localhost");
             Assert.AreEqual("file:", anchor.Protocol);
-            Assert.AreEqual("localhost", anchor.HostName);
+            Assert.AreEqual("", anchor.HostName);
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
             Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("file://localhost/", anchor.Href);
+            Assert.AreEqual("file:///", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -1911,12 +1909,12 @@ org");
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"file://localhost/");
             Assert.AreEqual("file:", anchor.Protocol);
-            Assert.AreEqual("localhost", anchor.HostName);
+            Assert.AreEqual("", anchor.HostName);
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
             Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("file://localhost/", anchor.Href);
+            Assert.AreEqual("file:///", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -1930,12 +1928,12 @@ org");
             var anchor = document.CreateElement<IHtmlAnchorElement>();
             anchor.SetAttribute("href", @"file://localhost/test");
             Assert.AreEqual("file:", anchor.Protocol);
-            Assert.AreEqual("localhost", anchor.HostName);
+            Assert.AreEqual("", anchor.HostName);
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/test", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
             Assert.AreEqual("", anchor.Hash);
-            Assert.AreEqual("file://localhost/test", anchor.Href);
+            Assert.AreEqual("file:///test", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -2694,8 +2692,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/foo", anchor.PathName);
             Assert.AreEqual("?bar=baz", anchor.Search);
-            Assert.AreEqual("# »", anchor.Hash);
-            Assert.AreEqual("http://www.google.com/foo?bar=baz# »", anchor.Href);
+            Assert.AreEqual("#%20%C2%BB", anchor.Hash);
+            Assert.AreEqual("http://www.google.com/foo?bar=baz#%20%C2%BB", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -2713,8 +2711,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("test", anchor.PathName);
             Assert.AreEqual("", anchor.Search);
-            Assert.AreEqual("# »", anchor.Hash);
-            Assert.AreEqual("data:test# »", anchor.Href);
+            Assert.AreEqual("#%20%C2%BB", anchor.Hash);
+            Assert.AreEqual("data:test#%20%C2%BB", anchor.Href);
             Assert.IsNotNull(document);
         }
 
@@ -4347,8 +4345,8 @@ org");
             Assert.AreEqual("", anchor.Port);
             Assert.AreEqual("/test", anchor.PathName);
             Assert.AreEqual("?a", anchor.Search);
-            Assert.AreEqual("#bc", anchor.Hash);
-            Assert.AreEqual("http://example.org/test?a#bc", anchor.Href);
+            Assert.AreEqual("#b%00c", anchor.Hash);
+            Assert.AreEqual("http://example.org/test?a#b%00c", anchor.Href);
             Assert.IsNotNull(document);
         }
     }

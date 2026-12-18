@@ -99,6 +99,24 @@ namespace AngleSharp.Dom
         // an existing element goes through SetNamedItem and NotifyChanged below instead.
         internal void FastAddItem(Attr attr) => Add(attr);
 
+        // Construction only, like the one above, for an attribute that may be there already
+        internal void FastSetItem(String? namespaceUri, String? prefix, String localName, String value)
+        {
+            // Nearly every name is a new one, which the lookup by the qualified name tells without
+            // a scan for any number of attributes. The tree builder only has a prefix together with
+            // a namespace, so without one the local name is the qualified name.
+            var isNew = namespaceUri is null && Find(localName) is null;
+
+            if (!isNew && Find(namespaceUri, localName) is { } attr)
+            {
+                attr.ChangeValue(value);
+            }
+            else
+            {
+                Add(new Attr(prefix, localName, value, namespaceUri) { Container = this });
+            }
+        }
+
         /// <summary>
         /// Makes room for the given number of attributes ahead of adding them, so that a tag's
         /// attribute list is stored in an array of exactly its length.
@@ -142,18 +160,14 @@ namespace AngleSharp.Dom
         /// </summary>
         internal void SetValue(String? namespaceUri, String? prefix, String localName, String value, Boolean suppressMutationObservers)
         {
-            for (var i = 0; i < _count; i++)
+            if (Find(namespaceUri, localName) is { } attr)
             {
-                var attr = _items[_start + i];
-
-                if (localName.Is(attr.LocalName) && namespaceUri.Is(attr.NamespaceUri))
-                {
-                    ChangeValue(attr, value, suppressMutationObservers);
-                    return;
-                }
+                ChangeValue(attr, value, suppressMutationObservers);
             }
-
-            Append(new Attr(prefix, localName, value, namespaceUri), suppressMutationObservers);
+            else
+            {
+                Append(new Attr(prefix, localName, value, namespaceUri), suppressMutationObservers);
+            }
         }
 
         /// <summary>
@@ -358,6 +372,21 @@ namespace AngleSharp.Dom
                 if (items[i].HasName(name))
                 {
                     return items[i];
+                }
+            }
+
+            return null;
+        }
+
+        private Attr? Find(String? namespaceUri, String localName)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                var attr = _items[_start + i];
+
+                if (localName.Is(attr.LocalName) && namespaceUri.Is(attr.NamespaceUri))
+                {
+                    return attr;
                 }
             }
 

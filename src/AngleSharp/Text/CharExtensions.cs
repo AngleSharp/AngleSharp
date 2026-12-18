@@ -64,6 +64,17 @@ namespace AngleSharp.Text
         }
 
         /// <summary>
+        /// Determines if the given character is allowed as-it-is in fragments.
+        /// </summary>
+        /// <param name="c">The character to examine.</param>
+        /// <returns>The result of the test.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Boolean IsNormalFragmentCharacter(this Char c) =>
+            c.IsInRange(0x21, 0x7e) && c != Symbols.DoubleQuote &&
+            c != Symbols.CurvedQuote &&
+            c != Symbols.LessThan && c != Symbols.GreaterThan;
+
+        /// <summary>
         /// Determines if the given character is allowed as-it-is in paths.
         /// </summary>
         /// <param name="c">The character to examine.</param>

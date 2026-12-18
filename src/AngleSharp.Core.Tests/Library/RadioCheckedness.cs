@@ -1,7 +1,9 @@
 namespace AngleSharp.Core.Tests.Library
 {
     using AngleSharp.Dom;
+    using AngleSharp.Core.Tests.Mocks;
     using AngleSharp.Html.Dom;
+    using AngleSharp.Io;
     using NUnit.Framework;
     using System;
     using System.Linq;
@@ -121,6 +123,60 @@ namespace AngleSharp.Core.Tests.Library
             Assert.IsFalse(second.IsChecked);
         }
 
+        // With many radio buttons of the same name the parser looks them up by their group
+        [TestCase(3)]
+        [TestCase(100)]
+        public void ParsingKeepsTheLastCheckedOfEveryForm(Int32 forms)
+        {
+            const String radio = "<input type=radio name=group checked class=";
+            var source = String.Concat(Enumerable.Range(0, forms).Select(i =>
+                $"{radio}lost form=f{i}><form id=f{i}>{radio}lost>{radio}lost></form>{radio}kept form=f{i}>{radio}lost>{radio}lost form=nope>" +
+                $"<template>{radio}lost><form>{radio}kept></form>{radio}kept></template>"));
+            var document = (source + $"{radio}kept>").ToHtmlDocument();
+            var inputs = document.QuerySelectorAll<IHtmlInputElement>("input").Concat(
+                document.QuerySelectorAll<IHtmlTemplateElement>("template").SelectMany(m => m.Content.QuerySelectorAll<IHtmlInputElement>("input"))).ToArray();
+
+            Assert.AreEqual(forms * 9 + 1, inputs.Length);
+            Assert.IsTrue(inputs.All(m => m.IsChecked == (m.ClassName == "kept")));
+        }
+
+        [TestCase(3)]
+        [TestCase(100)]
+        public void ParsingConsidersWhatAScriptHasMoved(Int32 forms)
+        {
+            const String radio = "<input type=radio name=group checked";
+            var moved = default(IHtmlInputElement);
+            var engine = new CallbackScriptEngine(options =>
+            {
+                moved = options.Document.QuerySelector<IHtmlInputElement>("form input");
+                options.Document.Body.AppendChild(moved);
+            }, MimeTypeNames.DefaultJavaScript);
+            var source = String.Concat(Enumerable.Repeat($"<form>{radio}></form>", forms)) + "<script>move()</script>" + $"{radio} id=last>";
+            var document = source.ToHtmlDocument(Configuration.Default.WithScripts(engine));
+
+            Assert.IsFalse(moved.IsChecked);
+            Assert.IsTrue(document.QuerySelector<IHtmlInputElement>("#last").IsChecked);
+            Assert.AreEqual(forms - 1, document.QuerySelectorAll<IHtmlInputElement>("form input").Count(m => m.IsChecked));
+        }
+
+        [TestCase("name")]
+        [TestCase("type")]
+        public void CheckingRadioUnchecksOneThatJoinedTheGroupLater(String attribute)
+        {
+            var document = "<input id=first type=radio name=group checked><input id=second type=radio name=group>".ToHtmlDocument();
+            var first = document.QuerySelector<IHtmlInputElement>("#first");
+            var second = document.QuerySelector<IHtmlInputElement>("#second");
+            var value = first.GetAttribute(attribute);
+
+            first.SetAttribute(attribute, "checkbox");
+            second.IsChecked = true;
+            Assert.IsTrue(first.IsChecked);
+
+            first.SetAttribute(attribute, value);
+            second.IsChecked = true;
+            Assert.IsFalse(first.IsChecked);
+        }
+
         [Test]
         public void DetachedInputsCanBeCollectedWhileTheirDocumentIsAlive()
         {
@@ -169,6 +225,34 @@ namespace AngleSharp.Core.Tests.Library
             first.IsChecked = true;
             Assert.IsFalse(last.IsChecked);
             Assert.IsTrue(document.QuerySelector<IHtmlInputElement>("#outside").IsChecked);
+        }
+
+        // The form is looked up by the id for each of them
+        [TestCase("<form id=f></form><input id=a {0} form=f><input id=b {0} form=f>", "b")]
+        // It may also follow
+        [TestCase("<input id=a {0} form=f><form id=f><input id=b {0}></form>", "b")]
+        [TestCase("<input id=a {0} form=f><form id=f></form><input id=b {0}>", "a,b")]
+        // Something else has got the id
+        [TestCase("<p id=f></p><form id=f><input id=a {0}></form><input id=b {0} form=f>", "a,b")]
+        // Of two forms with the id the later one is put before the table, so it is the first
+        [TestCase("<table><tr><td><form id=f><input id=a {0}></form></td></tr><div><form id=f></form></div></table><input id=b {0} form=f><input id=c {0} form=f>", "a,c")]
+        // The one in the template is of another tree
+        [TestCase("<form><input id=a {0}><template><input {0}></template><input id=b {0}></form>", "b")]
+        [TestCase("<template><form id=f></form></template><input id=a {0} form=f><input id=b {0} form=g>", "b")]
+        public void ParsedRadioButtonsAreGroupedByTheirFormOwner(String source, String expected)
+        {
+            const String Radio = "type=radio name=group checked";
+
+            // With many others of the same name in the document the groups are determined differently
+            foreach (var others in new[] { 0, 100 })
+            {
+                var start = String.Concat(Enumerable.Repeat($"<form><input {Radio}></form>", others));
+                var document = (start + source.Replace("{0}", Radio)).ToHtmlDocument();
+                var inputs = document.QuerySelectorAll<IHtmlInputElement>("input");
+
+                Assert.AreEqual(expected, String.Join(",", inputs.Where(m => m.IsChecked && m.Id.Length > 0).Select(m => m.Id)));
+                Assert.AreEqual(others, inputs.Count(m => m.IsChecked && m.Id.Length == 0));
+            }
         }
 
         [Test]

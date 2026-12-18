@@ -63,6 +63,122 @@ namespace AngleSharp.Core.Tests.Library
             }
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void RandomChangesOfManyChildrenMatchAPlainList(Int32 seed)
+        {
+            // Enough changes in the middle of enough children for them to be put into segments,
+            // and back into an array once only a few of them are left
+            var document = "<body>".ToHtmlDocument();
+            var parent = document.CreateElement("div");
+            var expected = new List<INode>();
+            var random = new Random(seed);
+
+            for (var i = 0; i < 4000; i++)
+            {
+                expected.Add(parent.AppendChild(document.CreateTextNode(i.ToString())));
+            }
+
+            for (var step = 0; step < 12000; step++)
+            {
+                // First about as many come as go, later on they only go
+                if (random.Next(2) == 0 && step < 6000)
+                {
+                    var node = document.CreateTextNode("new" + step);
+                    // Often next to the last one, so a segment gets full
+                    var index = step % 3000 < 1500 ? expected.Count / 3 : random.Next(expected.Count + 1);
+                    parent.InsertBefore(node, index < expected.Count ? expected[index] : null);
+                    expected.Insert(index, node);
+                }
+                else if (expected.Count > 0)
+                {
+                    var index = random.Next(expected.Count);
+                    parent.RemoveChild(expected[index]);
+                    expected.RemoveAt(index);
+                }
+
+                if (expected.Count > 1)
+                {
+                    var index = random.Next(expected.Count - 1);
+                    Assert.AreSame(expected[index], parent.ChildNodes[index]);
+                    Assert.AreSame(expected[index + 1], expected[index].NextSibling);
+                }
+
+                if (step % 500 == 0)
+                {
+                    AssertSame(expected, parent);
+                }
+            }
+
+            AssertSame(expected, parent);
+        }
+
+        [Test]
+        public void ManyChildrenAreFoundAfterBeingPutIntoAnotherList()
+        {
+            var document = "<body>".ToHtmlDocument();
+            var parent = document.CreateElement("div");
+
+            for (var i = 0; i < 5000; i++)
+            {
+                parent.AppendChild(document.CreateElement("p"));
+            }
+
+            for (var i = 0; i < 200; i++)
+            {
+                parent.RemoveChild(parent.ChildNodes[2500]);
+            }
+
+            var expected = parent.ChildNodes.ToArray();
+            // As the records of a mutation observer do, which is where the hints then are from
+            var other = new NodeList();
+
+            // Not expected.Reverse(), which is the in-place (void) span extension on .NET Framework
+            foreach (var node in Enumerable.Reverse(expected))
+            {
+                other.Add((Node)node);
+            }
+
+            var index = 0;
+
+            for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+            {
+                Assert.AreSame(expected[index++], child);
+            }
+
+            Assert.AreEqual(4800, index);
+        }
+
+        [TimeBound]
+        [Test]
+        public void ChangesInTheMiddleOfManyChildrenAreFast()
+        {
+            const Int32 count = 300_000;
+            const Int32 changes = 60_000;
+            var document = "<body>".ToHtmlDocument();
+            var parent = document.CreateElement("div");
+            var random = new Random(1);
+
+            for (var i = 0; i < count; i++)
+            {
+                parent.AppendChild(document.CreateTextNode("x"));
+            }
+
+            var stopwatch = Stopwatch.StartNew();
+
+            for (var i = 0; i < changes; i++)
+            {
+                parent.InsertBefore(document.CreateTextNode("y"), parent.ChildNodes[random.Next(count)]);
+                parent.RemoveChild(parent.ChildNodes[random.Next(count)]);
+            }
+
+            stopwatch.Stop();
+            Assert.AreEqual(count, parent.ChildNodes.Length);
+            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)),
+                $"{changes} changes of {count} children took {stopwatch.Elapsed.TotalSeconds:F1}s.");
+        }
+
         [Test]
         public void MovingAllChildrenOffTheFrontKeepsTheirOrder()
         {
@@ -194,6 +310,7 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(0, body.Children.Length);
         }
 
+        [TimeBound]
         [Test]
         public void UnwrappingDeeplyNestedElementsIsLinear()
         {

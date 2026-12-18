@@ -369,5 +369,189 @@ namespace AngleSharp.Core.Tests.Urls
             Assert.That(result.Data, Is.EqualTo("someone@example.com"));
             Assert.That(result.Href, Is.EqualTo("mailto:someone@example.com?subject=hi"));
         }
+
+        [TestCase("/some/path", "http://user:pass@example.org:21/some/path")]
+        [TestCase("other", "http://user:pass@example.org:21/dir/other")]
+        [TestCase("", "http://user:pass@example.org:21/dir/smth")]
+        [TestCase("?q", "http://user:pass@example.org:21/dir/smth?q")]
+        [TestCase("#f", "http://user:pass@example.org:21/dir/smth#f")]
+        [TestCase("http:other", "http://user:pass@example.org:21/dir/other")]
+        public void RelativeReferenceKeepsTheCredentialsOfTheBase(String relative, String expected)
+        {
+            var baseUrl = new Url("http://user:pass@example.org:21/dir/smth");
+            var result = new Url(baseUrl, relative);
+            Assert.That(result.Href, Is.EqualTo(expected));
+            Assert.That(result.UserName, Is.EqualTo("user"));
+            Assert.That(result.Password, Is.EqualTo("pass"));
+        }
+
+        [TestCase("//example.com/x", "http://example.com/x")]
+        [TestCase("https://example.com/x", "https://example.com/x")]
+        [TestCase("mailto:someone@example.com", "mailto:someone@example.com")]
+        [TestCase("sc://host/x", "sc://host/x")]
+        public void ReferenceWithItsOwnAuthorityDropsTheCredentialsOfTheBase(String relative, String expected)
+        {
+            var baseUrl = new Url("http://user:pass@example.org:21/dir/smth");
+            var result = new Url(baseUrl, relative);
+            Assert.That(result.Href, Is.EqualTo(expected));
+            Assert.That(result.UserName, Is.EqualTo(String.Empty));
+            Assert.That(result.Password, Is.EqualTo(String.Empty));
+        }
+
+        [TestCase("http://h/#a b", "#a%20b")]
+        [TestCase("http://h/#a\"b<c>d`e", "#a%22b%3Cc%3Ed%60e")]
+        [TestCase("http://h/#\u0000\u0001\u001f\u007f", "#%00%01%1F%7F")]
+        [TestCase("http://h/#é", "#%C3%A9")]
+        [TestCase("http://h/#\U0001F525", "#%F0%9F%94%A5")]
+        [TestCase("http://h/#\uffff", "#%EF%BF%BF")]
+        [TestCase("http://h/#!$%&'()*+,-./:;=?@[\\]^_{|}~#", "#!$%&'()*+,-./:;=?@[\\]^_{|}~#")]
+        [TestCase("http://h/#%20%zz", "#%20%zz")]
+        public void FragmentIsPercentEncoded(String address, String hash)
+        {
+            var result = new Url(address);
+            Assert.That(result.Fragment, Is.EqualTo(hash.Substring(1)));
+            Assert.That(result.Href, Is.EqualTo("http://h/" + hash));
+        }
+
+        [TestCase("http://a<b/")]
+        [TestCase("http://a>b/")]
+        [TestCase("http://a^b/")]
+        [TestCase("http://a|b/")]
+        [TestCase("http://ho%3Cst/")]
+        [TestCase("http://ho%7Cst/")]
+        [TestCase("sc://a<b/")]
+        [TestCase("sc://a|b/")]
+        [TestCase("file://C%7C/")]
+        public void HostWithForbiddenCodePointIsInvalid(String address)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.True);
+        }
+
+        [TestCase("http://a_b~c/", "a_b~c")]
+        [TestCase("http://a-b.c/", "a-b.c")]
+        public void HostWithAllowedSymbolsIsValid(String address, String host)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.False);
+            Assert.That(result.HostName, Is.EqualTo(host));
+        }
+
+        [TestCase("http://f:65536/c")]
+        [TestCase("http://f:999999/c")]
+        [TestCase("http://f:4294967377/c")]
+        [TestCase("http://f:18446744073709551697/c")]
+        [TestCase("sc://f:65536/c")]
+        public void PortAbove65535IsInvalid(String address)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.True);
+        }
+
+        [TestCase("http://f:65535/c", "65535")]
+        [TestCase("http://f:000000000065535/c", "65535")]
+        [TestCase("http://f:0/c", "0")]
+        [TestCase("http://f:00080/c", "")]
+        public void PortUpTo65535IsValid(String address, String port)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.False);
+            Assert.That(result.Port, Is.EqualTo(port));
+        }
+
+        [TestCase("http://[::127.0.0.1]/", "[::7f00:1]")]
+        [TestCase("http://[0:0:0:0:0:0:13.1.68.3]/", "[::d01:4403]")]
+        [TestCase("http://[::ffff:1.2.3.4]/", "[::ffff:102:304]")]
+        [TestCase("http://[1:0:0:2:0:0:0:3]/", "[1:0:0:2::3]")]
+        [TestCase("http://[1:0:2:0:0:3:0:4]/", "[1:0:2::3:0:4]")]
+        [TestCase("http://[1:0:0:0:0:0:0:0]/", "[1::]")]
+        [TestCase("http://[0:0:0:0:0:0:0:0]/", "[::]")]
+        [TestCase("http://[1:2:3:4:5:6:7:8]/", "[1:2:3:4:5:6:7:8]")]
+        [TestCase("http://[1:0:3:4:5:6:7:8]/", "[1:0:3:4:5:6:7:8]")]
+        [TestCase("http://[ABCD::EF]/", "[abcd::ef]")]
+        public void Ipv6HostIsSerializedWithHexadecimalPieces(String address, String host)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.False);
+            Assert.That(result.HostName, Is.EqualTo(host));
+        }
+
+        [TestCase("file://localhost/etc/hosts", "file:///etc/hosts")]
+        [TestCase("file://LOCALHOST/etc/hosts", "file:///etc/hosts")]
+        [TestCase("file://localhost", "file:///")]
+        [TestCase("file:\\\\localhost\\etc", "file:///etc")]
+        public void FileUrlOnLocalhostHasNoHost(String address, String href)
+        {
+            var result = new Url(address);
+            Assert.That(result.HostName, Is.EqualTo(String.Empty));
+            Assert.That(result.Href, Is.EqualTo(href));
+        }
+
+        [TestCase("file://localhost.example/etc", "localhost.example")]
+        [TestCase("file://server/share", "server")]
+        [TestCase("http://localhost/", "localhost")]
+        public void OtherHostsAreKept(String address, String host)
+        {
+            var result = new Url(address);
+            Assert.That(result.HostName, Is.EqualTo(host));
+        }
+
+        [TestCase("http://a\u0001b/")]
+        [TestCase("http://a%1Fb/")]
+        [TestCase("http://a%7Fb/")]
+        public void HostWithControlCharacterIsInvalid(String address)
+        {
+            var result = new Url(address);
+            Assert.That(result.IsInvalid, Is.True);
+        }
+
+        [Test]
+        public void SettingAnOutOfRangePortKeepsThePort()
+        {
+            var result = new Url("http://example.org:81/") { Port = "65536" };
+            Assert.That(result.Port, Is.EqualTo("81"));
+            Assert.That(result.Href, Is.EqualTo("http://example.org:81/"));
+        }
+
+        [Test]
+        public void SettingTheHostNameOfAFileUrlToLocalhostEmptiesIt()
+        {
+            var result = new Url("file://server/share") { HostName = "localhost" };
+            Assert.That(result.Href, Is.EqualTo("file:///share"));
+        }
+
+        [Test]
+        public void SettingTheHashEncodesItAndDropsTabsAndNewlines()
+        {
+            var result = new Url("http://example.org/") { Hash = "#a\t \r\n\u00e9" };
+            Assert.That(result.Hash, Is.EqualTo("#a%20%C3%A9"));
+        }
+
+        [TestCase("\u00e9t\u00e9", "#\u00e9t\u00e9")]
+        [TestCase("\u00e9t\u00e9", "#%C3%A9t%C3%A9")]
+        [TestCase("a b", "#a b")]
+        [TestCase("a%20b", "#a%20b")]
+        [TestCase("plain", "#plain")]
+        public void TargetIsFoundByAnEncodedFragment(String id, String hash)
+        {
+            var document = $"<p id='{id}'></p><p id='other'></p><p></p>".ToHtmlDocument();
+            Assert.That(document.QuerySelectorAll(":target").Length, Is.EqualTo(0));
+            document.Location.Hash = hash;
+            var targets = document.QuerySelectorAll(":target");
+            Assert.That(targets.Length, Is.EqualTo(1));
+            Assert.That(targets[0].Id, Is.EqualTo(id));
+        }
+
+        [Test]
+        public void SettingTheSameHashAgainIsNoChange()
+        {
+            var location = new Location("http://example.org/");
+            var changes = 0;
+            location.Changed += (_, _) => changes++;
+            location.Hash = "#\u00e9";
+            location.Hash = "#\u00e9";
+            location.Hash = "#%C3%A9";
+            Assert.That(changes, Is.EqualTo(1));
+        }
     }
 }

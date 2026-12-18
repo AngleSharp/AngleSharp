@@ -158,6 +158,7 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(0, element.Attributes.Length);
         }
 
+        [TimeBound]
         [Test]
         public void RemovingManyAttributesOneAtATimeIsLinear()
         {

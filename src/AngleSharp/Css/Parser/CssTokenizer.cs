@@ -48,6 +48,8 @@ namespace AngleSharp.Css.Parser
         /// </summary>
         private CssSelectorToken Data(Char current)
         {
+            current = SkipComments(current);
+
             switch (current)
             {
                 case Symbols.FormFeed:
@@ -68,9 +70,12 @@ namespace AngleSharp.Css.Parser
                     {
                         return NumberStart(_source.Back());
                     }
-                    else
+
+                    current = SkipComments(current);
+
+                    if (current.IsNameStart() || current == Symbols.Minus || (current == Symbols.ReverseSolidus && _source.IsValidEscape()))
                     {
-                        var token = Data(current);
+                        var token = IdentStart(current);
 
                         if (token.Type == CssTokenType.Ident)
                         {
@@ -218,13 +223,7 @@ namespace AngleSharp.Css.Parser
                     return new CssSelectorToken(CssTokenType.RoundBracketClose, ")");
 
                 case Symbols.Solidus:
-                    current = _source.Next();
-
-                    if (current == Symbols.Asterisk)
-                    {
-                        return Data(_source.SkipCssComment());
-                    }
-
+                    _source.Next();
                     return NewDelimiter(Symbols.Solidus);
 
                 case Symbols.ReverseSolidus:
@@ -1160,6 +1159,21 @@ namespace AngleSharp.Css.Parser
         #endregion
 
         #region Helpers
+
+        /// <summary>
+        /// Skips any consecutive CSS comments starting at the current position and returns the
+        /// first character after them.
+        /// </summary>
+        private Char SkipComments(Char current)
+        {
+            while (current == Symbols.Solidus && _source.Peek() == Symbols.Asterisk)
+            {
+                _source.Next();
+                current = _source.SkipCssComment();
+            }
+
+            return current;
+        }
 
         /// <summary>
         /// Advances past the name characters starting at the current one and returns the first

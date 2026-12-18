@@ -1688,6 +1688,38 @@ namespace AngleSharp.Core.Tests.Library
         }
 
         [Test]
+        public void TemplateCannotBeInsertedIntoNestedTemplateContents()
+        {
+            // Cloning or serializing the outer template would never end otherwise
+            var document = "<template id=outer><template id=inner><i></i></template></template>".ToHtmlDocument();
+            var outer = (IHtmlTemplateElement)document.QuerySelector("#outer");
+            var inner = (IHtmlTemplateElement)outer.Content.QuerySelector("#inner");
+            var child = inner.Content.QuerySelector("i");
+
+            var appendError = Assert.Throws<DomException>(() => inner.Content.AppendChild(outer));
+            var insertError = Assert.Throws<DomException>(() => child.AppendChild(outer));
+            var replaceError = Assert.Throws<DomException>(() => inner.Content.ReplaceChild(outer, child));
+
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, appendError.Code);
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, insertError.Code);
+            Assert.AreEqual((Int32)DomError.HierarchyRequest, replaceError.Code);
+            Assert.AreSame(document.Head, outer.Parent);
+        }
+
+        [Test]
+        public void TemplateCanBeInsertedIntoContentsOfAnotherTemplate()
+        {
+            var document = "<template id=a><i></i></template><template id=b></template>".ToHtmlDocument();
+            var a = (IHtmlTemplateElement)document.QuerySelector("#a");
+            var b = (IHtmlTemplateElement)document.QuerySelector("#b");
+
+            b.Content.AppendChild(a);
+
+            Assert.AreSame(b.Content, a.Parent);
+            Assert.AreEqual("<template id=\"b\"><template id=\"a\"><i></i></template></template>", b.OuterHtml);
+        }
+
+        [Test]
         public void DocumentFragmentWithoutTemplateHasNoAssociatedHost()
         {
             var document = "<body><template></template>".ToHtmlDocument();

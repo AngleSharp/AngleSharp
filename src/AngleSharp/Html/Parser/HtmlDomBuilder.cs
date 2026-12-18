@@ -27,15 +27,19 @@ namespace AngleSharp.Html.Parser
         private readonly TokenConsumer _consumeAsDelegate;
         private readonly HtmlTokenizer _tokenizer;
         private readonly TDocument _document;
-        private readonly List<IConstructableElement> _openElements;
-        private readonly List<OpenDepth> _openDepths;
-        // The elements of _openElements again, so that reconstructing the active formatting
-        // elements finds out whether an entry is still open without walking the whole stack.
-        // It is only created once the stack gets deeper than OpenElementSetThreshold: on a
-        // shorter stack the walk is cheap, and ordinary documents never pay for the set.
-        private HashSet<IConstructableElement>? _openElementSet;
-        private const Int32 OpenElementSetThreshold = 64;
+        private readonly SegmentedList<IConstructableElement> _openElements;
+        private readonly SegmentedList<OpenDepth> _openDepths;
+        // Answers scope and open-element checks without walking the whole stack. It is only
+        // used while the stack is deeper than OpenElementIndexThreshold: on a shorter stack the
+        // walk is cheap, and ordinary documents never pay for the index. It is dropped once the
+        // stack is down to half of that, hence creating it is paid for by the elements closed.
+        private OpenElementIndex? _openIndex;
+        private const Int32 OpenElementIndexThreshold = 64;
         private readonly List<IConstructableElement> _formattingElements;
+        // How many scope markers each null in _formattingElements stands for. Consecutive ones
+        // share an entry: the maximum depth bounds the elements of that list, but any number
+        // of e.g. cells or templates may be open, and the list is searched for every end tag.
+        private readonly List<Int32> _scopeMarkers;
         private readonly Stack<HtmlTreeMode> _templateModes;
 
         private IConstructableElement? _currentFormElement;
@@ -49,9 +53,15 @@ namespace AngleSharp.Html.Parser
 
         private Int32 _maximumDepth;
         private Boolean _exceedsMaximumDepth;
+        // No element has been attached, or moved by the adoption agency, deeper than this
+        private Int32 _deepest;
+        // The depths of the open elements from this position on are all to be determined
+        private Int32 _knownDepths;
 
         private Boolean _foster;
         private Boolean _frameset;
+        // Where the table was that something has been foster parented before most recently
+        private Int32 _tablePosition;
         // The number of p elements on _openElements, so that asking whether one is in button
         // scope does not walk the stack when there is none
         private Int32 _openParagraphs;
@@ -67,32 +77,29 @@ namespace AngleSharp.Html.Parser
         #region Nested Types
 
         /// <summary>
-        /// The depth of an open element and the depth no element below it exceeds.
+        /// The depth of an open element, and what is attached below it when it is too deep.
         /// </summary>
-        private readonly struct OpenDepth(Int32 own, Int32 deepest)
+        private readonly struct OpenDepth(Int32 depth, IConstructableNode? insertionParent = null)
         {
             /// <summary>
-            /// The depth of the element itself, or -1 when it may have been moved.
+            /// The depth of the element, or 0 when the adoption agency may have moved it.
             /// </summary>
-            public readonly Int32 Own = own;
+            public readonly Int32 Depth = depth;
 
-            public readonly Int32 Deepest = deepest;
-
-            public OpenDepth(Int32 depth)
-                : this(depth, depth)
-            {
-            }
+            /// <summary>
+            /// The ancestor that takes new children in place of an element at or past the
+            /// maximum depth, or null if it has not been determined.
+            /// </summary>
+            public readonly IConstructableNode? InsertionParent = insertionParent;
         }
 
         /// <summary>
-        /// A node whose children are still to be visited when limiting the depth, starting at
-        /// the given index, and the depth of these children.
+        /// A node whose children are still to be visited when limiting the depth, and the
+        /// depth of these children.
         /// </summary>
-        private readonly struct PendingChildren(IConstructableNode parent, Int32 index, Int32 depth)
+        private readonly struct PendingChildren(IConstructableNode parent, Int32 depth)
         {
             public readonly IConstructableNode Parent = parent;
-
-            public readonly Int32 Index = index;
 
             public readonly Int32 Depth = depth;
         }
@@ -122,10 +129,11 @@ namespace AngleSharp.Html.Parser
             _elementFactory = elementFactory;
             _tokenizer = new HtmlTokenizer(document.Source, HtmlEntityProvider.ResolverExtended);
             _document = document;
-            _openElements = [];
-            _openDepths = [];
+            _openElements = new SegmentedList<IConstructableElement>();
+            _openDepths = new SegmentedList<OpenDepth>();
             _templateModes = new Stack<HtmlTreeMode>();
             _formattingElements = [];
+            _scopeMarkers = [];
             _frameset = true;
             _currentMode = HtmlTreeMode.Initial;
             _ended = false;
@@ -182,7 +190,7 @@ namespace AngleSharp.Html.Parser
         /// <summary>
         /// Gets the current node.
         /// </summary>
-        public IConstructableElement CurrentNode => _openElements.Count > 0 ? _openElements[_openElements.Count - 1] : null!;
+        public IConstructableElement CurrentNode => _openElements.Last!;
 
         #endregion
 
@@ -303,10 +311,13 @@ namespace AngleSharp.Html.Parser
             _frameset = true;
             _openElements.Clear();
             _openDepths.Clear();
-            _openElementSet?.Clear();
+            _openIndex = null;
             _openParagraphs = 0;
             _exceedsMaximumDepth = false;
+            _deepest = 0;
+            _knownDepths = 0;
             _formattingElements.Clear();
+            _scopeMarkers.Clear();
             _templateModes.Clear();
         }
 
@@ -317,7 +328,9 @@ namespace AngleSharp.Html.Parser
         /// </summary>
         private void Reset()
         {
-            for (var i = _openElements.Count - 1; i >= 0; i--)
+            var start = _openIndex?.IndexOfTopmost(OpenElementBoundary.InsertionMode) ?? _openElements.Count - 1;
+
+            for (var i = start; i >= 0; i--)
             {
                 var element = _openElements[i];
                 var last = i == 0;
@@ -387,7 +400,7 @@ namespace AngleSharp.Html.Parser
             var root = _elementFactory.Create(_document, TagNames.Html);
 
             _document.AddNode(root);
-            PushOpenElement(root, new OpenDepth(1));
+            PushOpenElement(root, 1);
 
             if (context is IConstructableTemplateElement)
             {
@@ -1057,9 +1070,17 @@ namespace AngleSharp.Html.Parser
                     {
                         RaiseErrorOccurred(HtmlParseError.TagMustBeInHead, ref token);
                         var head = _document.Head;
-                        PushOpenElement(head!, new OpenDepth(GetDepth(head!)));
+
+                        if (head is null)
+                        {
+                            // A fragment can get here without the document having a head
+                            InHead(ref token);
+                            return;
+                        }
+
+                        PushOpenElement(head, GetDepth(head));
                         InHead(ref token);
-                        CloseNode(head!);
+                        CloseNode(head);
                     }
                     else if (tagName.Is(TagNames.Head))
                     {
@@ -1324,7 +1345,7 @@ namespace AngleSharp.Html.Parser
             {
                 ReconstructFormatting();
                 AddElement(ref tag);
-                _formattingElements.AddScopeMarker();
+                AddScopeMarker();
                 _frameset = false;
             }
             else if (tagName.Is(TagNames.Image))
@@ -1659,7 +1680,7 @@ namespace AngleSharp.Html.Parser
 
                     ClearStackBackTo(tagName);
                     CloseCurrentNode();
-                    _formattingElements.ClearFormatting();
+                    ClearFormatting();
                 }
                 else
                 {
@@ -1803,7 +1824,7 @@ namespace AngleSharp.Html.Parser
                     if (tagName.Is(TagNames.Caption))
                     {
                         ClearStackBackTo(TagNames.Table);
-                        _formattingElements.AddScopeMarker();
+                        AddScopeMarker();
                         var caption = _elementFactory.Create(_document, TagNames.Caption);
                         AddElement(caption, ref token);
                         _currentMode = HtmlTreeMode.InCaption;
@@ -2203,7 +2224,7 @@ namespace AngleSharp.Html.Parser
                         ClearStackBackTo(TagNames.Tr);
                         AddElement(ref token);
                         _currentMode = HtmlTreeMode.InCell;
-                        _formattingElements.AddScopeMarker();
+                        AddScopeMarker();
                     }
                     else if (tagName.Is(TagNames.Tr) || TagNames.AllTableGeneral.Contains(tagName))
                     {
@@ -2297,7 +2318,15 @@ namespace AngleSharp.Html.Parser
 
                     if (TagNames.AllTableCells.Contains(tagName))
                     {
-                        InCellEndTagCell(ref token);
+                        // There may be none, e.g., if the cell is only the context of a fragment
+                        if (IsInTableScope(TagNames.AllTableCells))
+                        {
+                            InCellEndTagCell(ref token);
+                        }
+                        else
+                        {
+                            RaiseErrorOccurred(HtmlParseError.TableCellNotInScope, ref token);
+                        }
                     }
                     else if (TagNames.AllTableCore.Contains(tagName))
                     {
@@ -2449,7 +2478,8 @@ namespace AngleSharp.Html.Parser
                     }
                     else if (!CurrentNode.LocalName.Is(TagNames.Select))
                     {
-                        if (CurrentNode.LocalName.Is(tagName))
+                        // The root element is the current node if the select is only the context
+                        if (_openElements.Count > 1 && CurrentNode.LocalName.Is(tagName))
                         {
                             CloseCurrentNode();
                         }
@@ -3085,7 +3115,7 @@ namespace AngleSharp.Html.Parser
         /// </summary>
         private void CloseTemplateMode()
         {
-            _formattingElements.ClearFormatting();
+            ClearFormatting();
             _templateModes.Pop();
             Reset();
         }
@@ -3217,9 +3247,10 @@ namespace AngleSharp.Html.Parser
         {
             var index = _openElements.Count - 1;
             var node = _openElements[index];
+            var isOpen = _openIndex?.IsWithin(TagNames.Li, OpenElementBoundary.ListItem) ?? true;
             _frameset = false;
 
-            while (true)
+            while (isOpen)
             {
                 if (node.LocalName.Is(TagNames.Li))
                 {
@@ -3253,8 +3284,11 @@ namespace AngleSharp.Html.Parser
             _frameset = false;
             var index = _openElements.Count - 1;
             var node = _openElements[index];
+            var isOpen = _openIndex is null ||
+                _openIndex.IsWithin(TagNames.Dd, OpenElementBoundary.ListItem) ||
+                _openIndex.IsWithin(TagNames.Dt, OpenElementBoundary.ListItem);
 
-            while (true)
+            while (isOpen)
             {
                 if (node.LocalName.IsOneOf(TagNames.Dd, TagNames.Dt))
                 {
@@ -3350,7 +3384,7 @@ namespace AngleSharp.Html.Parser
                     break;
                 }
 
-                var openIndex = _openElements.IndexOf(formattingElement);
+                var openIndex = IndexOfOpenElement(formattingElement);
 
                 if (openIndex == -1)
                 {
@@ -3398,32 +3432,28 @@ namespace AngleSharp.Html.Parser
                 var commonAncestor = _openElements[openIndex - 1];
                 var lastNode = furthestBlock;
                 var furthestDepth = GetDepth(index);
-                var reach = Math.Max(GetDeepest(index) - furthestDepth, 0);
+                var copies = 0;
 
-                while (true)
+                while (--index > openIndex)
                 {
                     inner++;
-                    var node = _openElements[--index];
+                    var node = _openElements[index];
 
-                    if (node == formattingElement)
-                    {
-                        break;
-                    }
-
-                    if (inner > 3 && _formattingElements.Contains(node))
+                    if (inner > 3)
                     {
                         _formattingElements.Remove(node);
                     }
 
-                    if (!_formattingElements.Contains(node))
+                    if (inner > 3 || !_formattingElements.Contains(node))
                     {
-                        CloseNode(node);
+                        CloseNodeAt(index);
                         continue;
                     }
 
                     var newElement = CopyElement(node);
                     commonAncestor.AddNode(newElement);
                     ReplaceOpenElementAt(index, newElement);
+                    copies++;
 
                     for (var l = 0; l != _formattingElements.Count; l++)
                     {
@@ -3447,46 +3477,41 @@ namespace AngleSharp.Html.Parser
                 }
 
                 lastNode.Parent?.RemoveChild(lastNode);
+                Int32 attachedDepth;
 
                 if (!TagNames.AllTableMajor.Contains(commonAncestor.LocalName))
                 {
                     commonAncestor.AddNode(lastNode);
+                    attachedDepth = GetDepth(openIndex - 1) + 1;
                 }
                 else
                 {
-                    AddElementWithFoster(lastNode);
+                    attachedDepth = AddElementWithFoster(lastNode);
                 }
 
                 // The adoption agency moves elements that are already in the tree, so the limit
-                // on insertions does not cover it. Normally the furthest block moves up, but after
-                // foster parenting or the limit it can move down, and wrapping its children moves
-                // them down once more - where that may reach past the limit, it is restored after
-                // the tree has been built, as the steps here have to stay as specified.
-                var furthestIndex = _openElements.IndexOf(furthestBlock);
-                var newDepth = GetDepth(furthestBlock);
-                var shift = Math.Max(newDepth - furthestDepth, 0) + 1;
-                var deepest = furthestDepth + reach + shift;
+                // on insertions does not cover it. Normally the furthest block moves up by as
+                // much as wrapping its children moves them down once more, but after foster
+                // parenting or the limit it can move down - where that may reach past the limit,
+                // it is restored after the tree has been built, as the steps here have to stay
+                // as specified. Only the copies are left between the two on the stack.
+                var furthestIndex = openIndex + copies + 1;
+                var newDepth = attachedDepth + copies;
+                var shift = newDepth + 1 - furthestDepth;
+                _deepest = Math.Max(_deepest + Math.Max(shift, 0), newDepth + 1);
 
-                if (deepest > _maximumDepth)
+                if (_deepest > _maximumDepth)
                 {
                     _exceedsMaximumDepth = true;
                 }
 
-                // The elements up to the formatting element are ancestors and stay where they
-                // are. The copies above the furthest block now hold it, and everything from the
-                // block on moved with it - or only next to it, which leaves the bound looser.
-                for (var j = openIndex; j < _openDepths.Count; j++)
-                {
-                    var entry = _openDepths[j];
-                    var bound = j < furthestIndex ? Math.Max(entry.Deepest, deepest) : entry.Deepest + shift;
-                    _openDepths[j] = new OpenDepth(-1, bound);
-                }
-
                 var element = CopyElement(formattingElement);
+                var isNesting = false;
 
                 while (furthestBlock.ChildNodes.Length > 0)
                 {
                     var childNode = furthestBlock.ChildNodes[0];
+                    isNesting |= childNode is IConstructableElement;
                     furthestBlock.RemoveNode(0, childNode);
                     element.AddNode(childNode);
                 }
@@ -3500,9 +3525,29 @@ namespace AngleSharp.Html.Parser
                 }
 
                 _formattingElements.Insert(bookmark, element);
-                CloseNode(formattingElement);
-                var position = _openElements.IndexOf(furthestBlock) + 1;
-                InsertOpenElement(position, element, new OpenDepth(newDepth + 1, deepest));
+                formattingElement.SetupElement();
+
+                // The formatting element leaves the stack and its copy goes above the furthest
+                // block. Done in place, this does not move anything above the two.
+                for (var j = openIndex; j < furthestIndex; j++)
+                {
+                    SwapOpenElements(j);
+                    SetOpenDepth(j, new OpenDepth(attachedDepth + j - openIndex));
+                }
+
+                ReplaceOpenElementAt(furthestIndex, element);
+                SetOpenDepth(furthestIndex, new OpenDepth(newDepth + 1));
+
+                // What is open above the copy is in the furthest block, or - after foster
+                // parenting or the limit - elsewhere and has not moved. That makes a difference
+                // if the depth changed, or if the change is above the maximum depth, i.e., may
+                // involve the node that elements past the maximum depth are attached to.
+                if (isNesting && (shift != 0 || (attachedDepth < _maximumDepth && _deepest >= _maximumDepth)))
+                {
+                    ForgetOpenDepths(furthestIndex + 1);
+                }
+
+                CheckEnded(formattingElement);
             }
         }
 
@@ -3533,6 +3578,12 @@ namespace AngleSharp.Html.Parser
         /// <param name="tag">The actual tag found.</param>
         private void InBodyEndTagAnythingElse(ref StructHtmlToken tag)
         {
+            if (_openIndex is not null && !_openIndex.IsWithin(tag.Name, OpenElementBoundary.Special))
+            {
+                RaiseErrorOccurred(HtmlParseError.TagClosedWrong, ref tag);
+                return;
+            }
+
             var index = _openElements.Count - 1;
             var node = CurrentNode;
 
@@ -3670,6 +3721,13 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if the token was not ignored, otherwise false.</returns>
         private void InSelectEndTagSelect()
         {
+            // With a select as the context of a fragment there may be none to close, and going
+            // back to one nevertheless would take the root element off the stack as well
+            if (!TagCurrentlyOpen(TagNames.Select))
+            {
+                return;
+            }
+
             ClearStackBackTo(TagNames.Select);
             CloseCurrentNode();
             Reset();
@@ -3693,7 +3751,7 @@ namespace AngleSharp.Html.Parser
 
                 ClearStackBackTo(TagNames.Caption);
                 CloseCurrentNode();
-                _formattingElements.ClearFormatting();
+                ClearFormatting();
                 _currentMode = HtmlTreeMode.InTable;
                 return true;
             }
@@ -3719,7 +3777,7 @@ namespace AngleSharp.Html.Parser
 
             ClearStackBackTo(TagNames.AllTableCells);
             CloseCurrentNode();
-            _formattingElements.ClearFormatting();
+            ClearFormatting();
             _currentMode = HtmlTreeMode.InRow;
         }
 
@@ -3786,6 +3844,15 @@ namespace AngleSharp.Html.Parser
                         RaiseErrorOccurred(HtmlParseError.TagClosingMismatch, ref token);
                     }
 
+                    // Foreign elements have the name of their tag, or its SVG spelling
+                    if (_openIndex is not null &&
+                        !_openIndex.IsAbove(tagName, OpenElementBoundary.Html) &&
+                        !_openIndex.IsAbove(tagName.SanatizeSvgTagName(), OpenElementBoundary.Html))
+                    {
+                        Home(ref token);
+                        return;
+                    }
+
                     for (var i = _openElements.Count - 1; i > 0; i--)
                     {
                         if (node.LocalName.Isi(tagName))
@@ -3829,17 +3896,18 @@ namespace AngleSharp.Html.Parser
             if (node is not null)
             {
                 var selfClosing = tag.IsSelfClosing;
-                GetInsertionParent(_openElements.Count - 1, out var depth).AddNode(node);
+                var parent = GetInsertionParent(_openElements.Count - 1, out var depth);
+                parent.AddNode(node);
 
                 if (selfClosing)
                 {
                     node.SetupElement();
-                    RaiseDeepest(_openElements.Count - 1, depth);
+                    _deepest = Math.Max(_deepest, depth);
                 }
 
                 if (!selfClosing)
                 {
-                    PushOpenElement(node, new OpenDepth(depth));
+                    PushOpenElement(node, depth, parent);
                     _tokenizer.IsAcceptingCharacterData = true;
                 }
                 else if (tag.Name.Is(TagNames.Script))
@@ -3911,6 +3979,11 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if it is in scope, otherwise false.</returns>
         private Boolean IsInScope(StringOrMemory tagName)
         {
+            if (_openIndex is not null)
+            {
+                return _openIndex.IsWithin(tagName, OpenElementBoundary.Scope);
+            }
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
@@ -3934,6 +4007,11 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if it is in scope, otherwise false.</returns>
         private Boolean IsInScope(HashSet<StringOrMemory> tags)
         {
+            if (_openIndex is not null)
+            {
+                return _openIndex.IsWithin(tags, OpenElementBoundary.Scope);
+            }
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
@@ -3957,6 +4035,11 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if it is in scope, otherwise false.</returns>
         private Boolean IsInListItemScope()
         {
+            if (_openIndex is not null)
+            {
+                return _openIndex.IsWithin(TagNames.Li, OpenElementBoundary.ListItemScope);
+            }
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
@@ -3989,6 +4072,11 @@ namespace AngleSharp.Html.Parser
 
             StringOrMemory p = TagNames.P;
 
+            if (_openIndex is not null)
+            {
+                return _openIndex.IsWithin(p, OpenElementBoundary.Scope) && _openIndex.IsAbove(p, TagNames.Button);
+            }
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
@@ -4012,6 +4100,11 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if it is in scope, otherwise false.</returns>
         private Boolean IsInTableScope(HashSet<StringOrMemory> tags)
         {
+            if (_openIndex is not null)
+            {
+                return _openIndex.IsWithin(tags, OpenElementBoundary.TableScope);
+            }
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
@@ -4036,6 +4129,11 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if it is in scope, otherwise false.</returns>
         private Boolean IsInTableScope(StringOrMemory tagName)
         {
+            if (_openIndex is not null)
+            {
+                return _openIndex.IsWithin(tagName, OpenElementBoundary.TableScope);
+            }
+
             for (var i = _openElements.Count - 1; i >= 0; i--)
             {
                 var node = _openElements[i];
@@ -4194,6 +4292,11 @@ namespace AngleSharp.Html.Parser
         /// </summary>
         private void CheckBodyOnClosing(ref StructHtmlToken token)
         {
+            if (_openIndex is not null && !_openIndex.Contains(OpenElementBoundary.NotImplicitlyClosed))
+            {
+                return;
+            }
+
             for (var i = 0; i < _openElements.Count; i++)
             {
                 if (!_openElements[i].Flags.HasFlag(NodeFlags.ImplicitlyClosed))
@@ -4211,6 +4314,11 @@ namespace AngleSharp.Html.Parser
         /// <returns>True if such a tag is open, otherwise false.</returns>
         private Boolean TagCurrentlyOpen(StringOrMemory tagName)
         {
+            if (_openIndex is not null)
+            {
+                return _openIndex.Contains(tagName);
+            }
+
             for (var i = 0; i < _openElements.Count; i++)
             {
                 if (_openElements[i].LocalName.Is(tagName))
@@ -4271,7 +4379,7 @@ namespace AngleSharp.Html.Parser
             var element = _elementFactory.Create(_document, TagNames.Html);
             _document.AddNode(element);
             SetupElement(element, ref tag, false);
-            PushOpenElement(element, new OpenDepth(1));
+            PushOpenElement(element, 1);
             _tokenizer.IsAcceptingCharacterData = false;
             _document.ApplyManifest();
         }
@@ -4295,7 +4403,7 @@ namespace AngleSharp.Html.Parser
         private void CloseNode(IConstructableElement element)
         {
             element.SetupElement();
-            var index = _openElements.IndexOf(element);
+            var index = IndexOfOpenElement(element);
 
             if (index != -1)
             {
@@ -4369,7 +4477,7 @@ namespace AngleSharp.Html.Parser
         {
             var template = _elementFactory.CreateTemplate(_document);
             AddElement(template, ref tag);
-            _formattingElements.AddScopeMarker();
+            AddScopeMarker();
             _frameset = false;
             _currentMode = HtmlTreeMode.InTemplate;
             _templateModes.Push(HtmlTreeMode.InTemplate);
@@ -4396,18 +4504,17 @@ namespace AngleSharp.Html.Parser
         private void AddElement(IConstructableElement element)
         {
             var node = CurrentNode;
-            Int32 depth;
 
             if (_foster && TagNames.AllTableMajor.Contains(node.LocalName))
             {
-                depth = AddElementWithFoster(element);
+                PushOpenElement(element, AddElementWithFoster(element));
             }
             else
             {
-                GetInsertionParent(_openElements.Count - 1, out depth).AddNode(element);
+                var parent = GetInsertionParent(_openElements.Count - 1, out var depth);
+                parent.AddNode(element);
+                PushOpenElement(element, depth, parent);
             }
-
-            PushOpenElement(element, new OpenDepth(depth));
 
             if (_document is Document { CustomElements: { HasDefinitions: true } registry } && element is Node inserted)
             {
@@ -4424,69 +4531,142 @@ namespace AngleSharp.Html.Parser
         private void LimitDepth()
         {
             var pending = new Stack<PendingChildren>();
-            pending.Push(new PendingChildren(_document, 0, 1));
+            pending.Push(new PendingChildren(_document, 1));
 
             while (pending.Count > 0)
             {
                 var current = pending.Pop();
-                var parent = current.Parent;
-                var index = current.Index;
-                var level = current.Depth;
-                var children = parent.ChildNodes;
 
-                if (index < children.Length)
+                if (current.Depth >= _maximumDepth)
                 {
-                    pending.Push(new PendingChildren(parent, index + 1, level));
+                    LiftDescendants(current.Parent);
+                    continue;
+                }
 
-                    if (children[index] is IConstructableElement element)
+                var children = current.Parent.ChildNodes;
+
+                for (var i = 0; i < children.Length; i++)
+                {
+                    if (children[i] is IConstructableElement element)
                     {
+                        pending.Push(new PendingChildren(element, current.Depth + 1));
+
                         // A template's content is a tree of its own, but it nests in the markup
                         // all the same - and the adoption agency can move a closed template
-                        var content = (element as HtmlTemplateElement)?.Content as IConstructableNode;
-
-                        if (level < _maximumDepth)
+                        if (GetTemplateContent(element) is { } content)
                         {
-                            pending.Push(new PendingChildren(element, 0, level + 1));
-
-                            if (content is not null)
-                            {
-                                pending.Push(new PendingChildren(content, 0, level + 1));
-                            }
-                        }
-                        else
-                        {
-                            // The lifted elements come next in the parent, at the limit themselves
-                            var position = Lift(element, parent, index);
-
-                            if (content is not null)
-                            {
-                                Lift(content, parent, position);
-                            }
+                            pending.Push(new PendingChildren(content, current.Depth + 1));
                         }
                     }
                 }
             }
         }
 
-        private static Int32 Lift(IConstructableNode source, IConstructableNode parent, Int32 position)
+        /// <summary>
+        /// Makes all descendants of the given node that are elements its children, in tree order.
+        /// There may be any number of them, so instead of inserting each in the middle of the
+        /// children, the children from the first one to change on are replaced altogether.
+        /// </summary>
+        private static void LiftDescendants(IConstructableNode parent)
         {
-            var nodes = source.ChildNodes;
+            var children = parent.ChildNodes;
+            var first = 0;
 
-            for (var i = 0; i < nodes.Length;)
+            while (first < children.Length && !HasNestedElements(children[first]))
             {
-                if (nodes[i] is IConstructableElement child)
+                first++;
+            }
+
+            if (first == children.Length)
+            {
+                return;
+            }
+
+            var nodes = new List<IConstructableNode>();
+            var pending = new Stack<IConstructableNode>();
+
+            for (var i = children.Length - 1; i >= first; i--)
+            {
+                pending.Push(children[i]);
+            }
+
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                nodes.Add(node);
+
+                // The content of a template follows its children, hence it has to go in first
+                if (GetTemplateContent(node) is { } content)
                 {
-                    source.RemoveNode(i, child);
-                    parent.InsertNode(++position, child);
+                    TakeElements(content, pending);
                 }
-                else
+
+                TakeElements(node, pending);
+            }
+
+            if (parent is Node owner)
+            {
+                owner.ReplaceNodesFrom(first, nodes);
+                return;
+            }
+
+            for (var i = children.Length - 1; i >= first; i--)
+            {
+                parent.RemoveNode(i, children[i]);
+            }
+
+            foreach (var node in nodes)
+            {
+                parent.AddNode(node);
+            }
+        }
+
+        private static void TakeElements(IConstructableNode source, Stack<IConstructableNode> elements)
+        {
+            if (!HasElements(source))
+            {
+                return;
+            }
+
+            var nodes = source.ChildNodes;
+            var remaining = new Stack<IConstructableNode>();
+
+            for (var i = nodes.Length - 1; i >= 0; i--)
+            {
+                var node = nodes[i];
+                source.RemoveNode(i, node);
+                (node is IConstructableElement ? elements : remaining).Push(node);
+            }
+
+            while (remaining.Count > 0)
+            {
+                source.AddNode(remaining.Pop());
+            }
+        }
+
+        private static Boolean HasNestedElements(IConstructableNode node) =>
+            HasElements(node) || (GetTemplateContent(node) is { } content && HasElements(content));
+
+        private static Boolean HasElements(IConstructableNode node)
+        {
+            if (node is IConstructableElement or DocumentFragment)
+            {
+                var nodes = node.ChildNodes;
+
+                for (var i = 0; i < nodes.Length; i++)
                 {
-                    i++;
+                    if (nodes[i] is IConstructableElement)
+                    {
+                        return true;
+                    }
                 }
             }
 
-            return position;
+            return false;
         }
+
+        private static IConstructableNode? GetTemplateContent(IConstructableNode node) =>
+            (node as HtmlTemplateElement)?.Content as IConstructableNode;
 
         /// <summary>
         /// Gets the node to attach an element to that goes below the given open element. Past
@@ -4508,17 +4688,71 @@ namespace AngleSharp.Html.Parser
         /// <returns>The node to attach the element to.</returns>
         private IConstructableNode GetInsertionParent(Int32 index, out Int32 depth)
         {
-            IConstructableNode node = _openElements[index];
             var parentDepth = GetDepth(index);
 
-            while (parentDepth >= _maximumDepth && parentDepth > 1 && node.Parent is IConstructableElement parent)
+            if (parentDepth < _maximumDepth || parentDepth == 1)
             {
-                node = parent;
-                parentDepth--;
+                depth = parentDepth + 1;
+                return _openElements[index];
             }
 
-            depth = parentDepth + 1;
-            return node;
+            depth = Math.Max(_maximumDepth, 2);
+            return _openDepths[index].InsertionParent ?? FindInsertionParent(index, parentDepth);
+        }
+
+        /// <summary>
+        /// Finds the ancestor of an open element that is one level above the maximum depth. The
+        /// adoption agency can nest open elements far past that depth, so the way up ends where
+        /// the ancestor is already known, and leaves it known for the elements on it.
+        /// </summary>
+        /// <param name="index">The open element's index in the stack of open elements.</param>
+        /// <param name="depth">The depth of the open element.</param>
+        /// <returns>The node to attach elements to.</returns>
+        private IConstructableNode FindInsertionParent(Int32 index, Int32 depth)
+        {
+            IConstructableNode node = _openElements[index];
+            var target = node;
+
+            while (depth >= _maximumDepth && depth > 1 && target.Parent is IConstructableElement parent)
+            {
+                target = parent;
+                depth--;
+
+                if (depth >= _maximumDepth && _openIndex is not null)
+                {
+                    var position = _openIndex.IndexOf(parent);
+
+                    if (position != -1 && _openDepths[position].InsertionParent is { } known)
+                    {
+                        target = known;
+                        break;
+                    }
+                }
+            }
+
+            SetOpenDepth(index, new OpenDepth(_openDepths[index].Depth, target));
+
+            if (_openIndex is not null)
+            {
+                while (node.Parent is IConstructableElement parent && parent != target)
+                {
+                    var position = _openIndex.IndexOf(parent);
+
+                    if (position != -1)
+                    {
+                        if (_openDepths[position].InsertionParent is not null)
+                        {
+                            break;
+                        }
+
+                        SetOpenDepth(position, new OpenDepth(_openDepths[position].Depth, target));
+                    }
+
+                    node = parent;
+                }
+            }
+
+            return target;
         }
 
         /// <summary>
@@ -4530,15 +4764,88 @@ namespace AngleSharp.Html.Parser
         /// <returns>The depth of the element.</returns>
         private Int32 GetDepth(Int32 index)
         {
-            var entry = _openDepths[index];
+            var depth = _openDepths[index].Depth;
 
-            if (entry.Own < 0)
+            if (depth == 0)
             {
-                entry = new OpenDepth(GetDepth(_openElements[index]), entry.Deepest);
-                _openDepths[index] = entry;
+                var element = _openElements[index];
+
+                if (_openIndex is null)
+                {
+                    depth = GetDepth(element);
+                    SetOpenDepth(index, new OpenDepth(depth));
+                }
+                else
+                {
+                    depth = FindDepth(element, _openIndex);
+                }
             }
 
-            return entry.Own;
+            return depth;
+        }
+
+        /// <summary>
+        /// Counts the depth of an open element from the closest ancestor with a known depth,
+        /// and keeps the depth of all open elements in between.
+        /// </summary>
+        private Int32 FindDepth(IConstructableElement element, OpenElementIndex openIndex)
+        {
+            var depth = 0;
+
+            for (IConstructableNode? node = element; node is IConstructableElement current; node = node.Parent)
+            {
+                var position = openIndex.IndexOf(current);
+
+                if (position != -1 && _openDepths[position].Depth != 0)
+                {
+                    depth += _openDepths[position].Depth;
+                    break;
+                }
+
+                depth++;
+            }
+
+            var remaining = depth;
+
+            for (IConstructableNode? node = element; node is IConstructableElement current; node = node.Parent)
+            {
+                var position = openIndex.IndexOf(current);
+
+                if (position != -1)
+                {
+                    if (_openDepths[position].Depth != 0)
+                    {
+                        break;
+                    }
+
+                    SetOpenDepth(position, new OpenDepth(remaining));
+                }
+
+                remaining--;
+            }
+
+            return depth;
+        }
+
+        private void SetOpenDepth(Int32 index, OpenDepth depth)
+        {
+            _openDepths[index] = depth;
+            _knownDepths = Math.Max(_knownDepths, index + 1);
+        }
+
+        /// <summary>
+        /// Leaves the depths from the given position on to be determined again.
+        /// </summary>
+        private void ForgetOpenDepths(Int32 index)
+        {
+            var end = Math.Min(_knownDepths, _openDepths.Count);
+
+            for (var i = index; i < end; i++)
+            {
+                _openDepths[i] = default;
+            }
+
+            _knownDepths = Math.Min(_knownDepths, index);
         }
 
         private static Int32 GetDepth(IConstructableElement element)
@@ -4553,86 +4860,50 @@ namespace AngleSharp.Html.Parser
             return depth;
         }
 
-        /// <summary>
-        /// Gets a bound for the depth of the deepest element below an open element: the open
-        /// elements after it hold what is still open there, and what has been closed is folded
-        /// into the element opened before it.
-        /// </summary>
-        /// <param name="index">The open element's index in the stack of open elements.</param>
-        /// <returns>The depth no element below the open element exceeds.</returns>
-        private Int32 GetDeepest(Int32 index)
-        {
-            var deepest = 0;
-
-            for (var i = index; i < _openDepths.Count; i++)
-            {
-                deepest = Math.Max(deepest, _openDepths[i].Deepest);
-            }
-
-            return deepest;
-        }
-
-        /// <summary>
-        /// Records an element that is attached below an open element without being opened.
-        /// </summary>
-        /// <param name="index">The open element's index in the stack of open elements.</param>
-        /// <param name="depth">The depth of the attached element.</param>
-        private void RaiseDeepest(Int32 index, Int32 depth)
-        {
-            var entry = _openDepths[index];
-
-            if (depth > entry.Deepest)
-            {
-                _openDepths[index] = new OpenDepth(entry.Own, depth);
-            }
-        }
-
         private void RemoveOpenElementAt(Int32 index)
         {
-            // What has been built below a closed element stays below the element opened before
-            // it - its parent, unless foster parenting or the limit put it elsewhere, in which
-            // case the bound is merely looser than it needs to be.
-            if (index > 0)
+            var element = _openElements[index];
+
+            if (element.LocalName.Is(TagNames.P))
             {
-                RaiseDeepest(index - 1, _openDepths[index].Deepest);
+                _openParagraphs--;
             }
 
-            ForgetOpenElement(_openElements[index]);
+            if (_openIndex is not null)
+            {
+                _openIndex.RemoveAt(index, element);
+
+                if (_openIndex.Count <= OpenElementIndexThreshold / 2)
+                {
+                    _openIndex = null;
+                }
+            }
+
             _openElements.RemoveAt(index);
             _openDepths.RemoveAt(index);
         }
 
-        private void PushOpenElement(IConstructableElement element, OpenDepth depth)
+        private void PushOpenElement(IConstructableElement element, Int32 depth, IConstructableNode? parent = null)
         {
+            // What goes below an element at the maximum depth follows it in its own parent
+            var isDeep = depth >= _maximumDepth;
             _openElements.Add(element);
-            _openDepths.Add(depth);
-            RememberOpenElement(element);
-        }
+            _openDepths.Add(new OpenDepth(depth, isDeep ? parent : null));
+            _knownDepths = _openDepths.Count;
+            _deepest = Math.Max(_deepest, depth);
 
-        private void InsertOpenElement(Int32 index, IConstructableElement element, OpenDepth depth)
-        {
-            _openElements.Insert(index, element);
-            _openDepths.Insert(index, depth);
-            RememberOpenElement(element);
-        }
-
-        private void ReplaceOpenElementAt(Int32 index, IConstructableElement element)
-        {
-            ForgetOpenElement(_openElements[index]);
-            _openElements[index] = element;
-            RememberOpenElement(element);
-        }
-
-        private void RememberOpenElement(IConstructableElement element)
-        {
-            if (_openElementSet is not null)
+            if (_openIndex is not null)
             {
-                _openElementSet.Add(element);
+                _openIndex.Push(element);
             }
-            else if (_openElements.Count > OpenElementSetThreshold)
+            else if (_openElements.Count > OpenElementIndexThreshold)
             {
-                // The element was already added to _openElements, so it is part of the set
-                _openElementSet = [.. _openElements];
+                _openIndex = new OpenElementIndex();
+
+                for (var i = 0; i < _openElements.Count; i++)
+                {
+                    _openIndex.Push(_openElements[i]);
+                }
             }
 
             if (element.LocalName.Is(TagNames.P))
@@ -4641,17 +4912,49 @@ namespace AngleSharp.Html.Parser
             }
         }
 
-        private Boolean IsOpenElement(IConstructableElement element) =>
-            _openElementSet?.Contains(element) ?? _openElements.Contains(element);
-
-        private void ForgetOpenElement(IConstructableElement element)
+        /// <summary>
+        /// Puts the copy of an open element in its place.
+        /// </summary>
+        private void ReplaceOpenElementAt(Int32 index, IConstructableElement copy)
         {
-            _openElementSet?.Remove(element);
+            _openIndex?.Replace(_openElements[index], copy);
+            _openElements[index] = copy;
+        }
 
-            if (element.LocalName.Is(TagNames.P))
+        /// <summary>
+        /// Exchanges the open element at the given index with the one above it.
+        /// </summary>
+        private void SwapOpenElements(Int32 index)
+        {
+            var element = _openElements[index];
+            var above = _openElements[index + 1];
+            _openIndex?.Swap(index, element, above);
+            _openElements[index] = above;
+            _openElements[index + 1] = element;
+        }
+
+        private Boolean IsOpenElement(IConstructableElement element) =>
+            _openIndex?.Contains(element) ?? IndexOfOpenElement(element) != -1;
+
+        /// <summary>
+        /// Gets the index of an element in the stack of open elements, or -1 if it is not open.
+        /// Elements are asked for that are close to the current node, or have just been closed.
+        /// </summary>
+        private Int32 IndexOfOpenElement(IConstructableElement element)
+        {
+            if (_openIndex is not null)
             {
-                _openParagraphs--;
+                return _openIndex.IndexOf(element);
             }
+
+            var index = _openElements.Count - 1;
+
+            while (index >= 0 && _openElements[index] != element)
+            {
+                index--;
+            }
+
+            return index;
         }
 
         /// <summary>
@@ -4686,17 +4989,11 @@ namespace AngleSharp.Html.Parser
 
             if (table && current.Parent is not null)
             {
-                // From the back: everything fostered so far sits before the table, which is why
-                // a scan from the front made a long run of foster children quadratic.
-                var children = foster.ChildNodes;
+                var position = IndexOfTable(foster.ChildNodes, current);
 
-                for (var i = children.Length - 1; i >= 0; i--)
+                if (position != -1)
                 {
-                    if (children[i] == current)
-                    {
-                        foster.InsertNode(i, element);
-                        break;
-                    }
+                    foster.InsertNode(position, element);
                 }
             }
             else
@@ -4706,6 +5003,36 @@ namespace AngleSharp.Html.Parser
 
             // A foster child goes next to the table, so it is never deeper than the table
             return current.Parent is not null ? GetDepth(index) : GetDepth(index + 1) + 1;
+        }
+
+        /// <summary>
+        /// Gets the position of an open table among the children of its parent, or -1.
+        /// </summary>
+        private Int32 IndexOfTable(IConstructableNodeList children, IConstructableElement table)
+        {
+            // Everything fostered so far sits before the table, so it is found from the back. But
+            // the maximum depth puts any number of nested tables next to each other, and closing
+            // them one by one leads away from there - to the one before the table found last.
+            var last = children.Length - 1;
+            var previous = Math.Min(_tablePosition, last);
+
+            for (var distance = 0; distance <= last; distance++)
+            {
+                if (children[last - distance] == table)
+                {
+                    return _tablePosition = last - distance;
+                }
+                else if (distance <= previous && children[previous - distance] == table)
+                {
+                    return _tablePosition = previous - distance;
+                }
+                else if (distance <= last - previous && children[previous + distance] == table)
+                {
+                    return _tablePosition = previous + distance;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -4756,17 +5083,11 @@ namespace AngleSharp.Html.Parser
 
             if (table && _openElements[index].Parent is not null)
             {
-                // From the back, as in AddElementWithFoster: the table follows all fostered text.
-                var children = foster.ChildNodes;
-                var current = _openElements[index];
+                var position = IndexOfTable(foster.ChildNodes, _openElements[index]);
 
-                for (var i = children.Length - 1; i >= 0; i--)
+                if (position != -1)
                 {
-                    if (children[i] == current)
-                    {
-                        foster.InsertText(i, text, _emitWhitespaceTextNodes);
-                        break;
-                    }
+                    foster.InsertText(position, text, _emitWhitespaceTextNodes);
                 }
             }
             else
@@ -4891,6 +5212,58 @@ namespace AngleSharp.Html.Parser
                 // as if their end tag had been seen.
                 _formattingElements.RemoveAt(index);
                 count--;
+
+                // Only markers are in front of the oldest element, so if it was between two of
+                // them these are now consecutive
+                if (index > 0 && index < _formattingElements.Count && _formattingElements[index] is null)
+                {
+                    _scopeMarkers[index - 1] += _scopeMarkers[index];
+                    _scopeMarkers.RemoveAt(index);
+                    _formattingElements.RemoveAt(index);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Inserts a scope marker at the end of the list of active formatting elements.
+        /// </summary>
+        private void AddScopeMarker()
+        {
+            var count = _formattingElements.Count;
+
+            if (count > 0 && _formattingElements[count - 1] is null)
+            {
+                _scopeMarkers[_scopeMarkers.Count - 1]++;
+            }
+            else
+            {
+                _formattingElements.Add(null!);
+                _scopeMarkers.Add(1);
+            }
+        }
+
+        /// <summary>
+        /// Clears the list of active formatting elements up to the last marker.
+        /// </summary>
+        private void ClearFormatting()
+        {
+            var last = _formattingElements.Count - 1;
+
+            while (last >= 0 && _formattingElements[last] is not null)
+            {
+                _formattingElements.RemoveAt(last--);
+            }
+
+            if (last >= 0)
+            {
+                var marker = _scopeMarkers.Count - 1;
+                _scopeMarkers[marker]--;
+
+                if (_scopeMarkers[marker] == 0)
+                {
+                    _scopeMarkers.RemoveAt(marker);
+                    _formattingElements.RemoveAt(last);
+                }
             }
         }
 

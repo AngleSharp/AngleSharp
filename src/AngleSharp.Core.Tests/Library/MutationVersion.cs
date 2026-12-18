@@ -211,6 +211,15 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(before, document.MutationVersion);
         }
 
+        [TestCase("<p id=a class=b>x</p>")]
+        [TestCase("<svg viewbox='0 0 1 1' class=a><use xlink:href='#a'/></svg>")]
+        [TestCase("<math definitionurl=a><mi xml:lang=en>x</mi></math>")]
+        public void VersionStandsStillForParsing(String source)
+        {
+            // Foreign elements used to get their attributes by mutations
+            Assert.AreEqual(0, Doc(source).MutationVersion);
+        }
+
         [Test]
         public void VersionStandsStillForNodesWrittenByAScriptDuringParsing()
         {

@@ -229,6 +229,50 @@
             Assert.AreEqual(NodeType.Element, docoption0.NodeType);
         }
 
+        // There is no select to close if it is only the context (the fragment case of the "in
+        // select" insertion mode), and the root element must not be closed in its place
+        [TestCase("<select><option>a", "<option>a</option>")]
+        [TestCase("<option>a<select><option>b", "<option>a</option><option>b</option>")]
+        [TestCase("<select></option><option>a", "<option>a</option>")]
+        [TestCase("<optgroup><select></optgroup><option>a", "<optgroup></optgroup><option>a</option>")]
+        [TestCase("</html><option>a", "<option>a</option>")]
+        [TestCase("</html></select><option>a", "<option>a</option>")]
+        public void FragmentSelectContextKeepsTheRootElementOpen(String source, String expected)
+        {
+            var select = "<select></select>".ToHtmlDocument().QuerySelector("select");
+
+            select.InnerHtml = source;
+
+            Assert.AreEqual(expected, select.InnerHtml);
+        }
+
+        [TestCase("<select><a>")]
+        [TestCase("<select><select>")]
+        [TestCase("<select><button>")]
+        [TestCase("<select><html>")]
+        [TestCase("<a><select></a>")]
+        [TestCase("</html>a<p>")]
+        public void FragmentSelectContextDoesNotThrow(String source)
+        {
+            Assert.DoesNotThrow(() => source.ToHtmlFragment("select"));
+        }
+
+        [Test]
+        public void CellEndTagWithoutOpenCellIsIgnored()
+        {
+            // The template makes the parser take the td, which is not one within a select, for a cell
+            var source = "<select><optgroup><span><td><template></template></span></td><input><p>a";
+            var document = source.ToHtmlDocument();
+            Assert.AreEqual("a", document.QuerySelector("p").TextContent);
+        }
+
+        [Test]
+        public void FragmentWithHeadElementButWithoutDocumentHead()
+        {
+            var nodes = "<select><button><head><template></template></head><base href=/a>".ToHtmlFragment("caption");
+            Assert.AreEqual("select", nodes[0].GetTagName());
+        }
+
         [Test]
         public void FragmentTdContextTableAndDoubleTdElement()
         {
