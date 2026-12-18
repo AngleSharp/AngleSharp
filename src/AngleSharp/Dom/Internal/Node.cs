@@ -23,8 +23,8 @@ namespace AngleSharp.Dom
         private NodeList _children;
         private Document? _owner;
 
-        // Where this node was last seen in a NodeList (in practice its parent's children); see
-        // NodeList.Index. Never trusted without checking that slot, so a mutation only costs
+        // Where this node was last seen in a NodeList (in practice its parent's children), or for a
+        // large one the number of its segment; see NodeList.Index and NodeSegments. Never trusted without checking that slot, so a mutation only costs
         // the next lookup one scan rather than needing any upkeep. 16 bits fill the padding
         // the type and flags leave, so a node is no larger for it.
         internal UInt16 IndexHint;
@@ -375,7 +375,7 @@ namespace AngleSharp.Dom
 
                     if (!suppressBaseUrlUpdates)
                     {
-                        OwningDocument?.RefreshBaseUrlForTreeChange(child);
+                        OwningDocument?.UpdateBaseUrlForInsertion(child);
                     }
 
                     start++;
@@ -391,7 +391,7 @@ namespace AngleSharp.Dom
 
                 if (!suppressBaseUrlUpdates)
                 {
-                    OwningDocument?.RefreshBaseUrlForTreeChange(newElement);
+                    OwningDocument?.UpdateBaseUrlForInsertion(newElement);
                 }
             }
 
@@ -424,7 +424,7 @@ namespace AngleSharp.Dom
             return newElement;
         }
 
-        internal void RemoveChild(Node node, Boolean suppressObservers)
+        internal void RemoveChild(Node node, Boolean suppressObservers, Boolean suppressBaseUrlUpdates = false)
         {
             var document = Owner;
             var owningDocument = OwningDocument;
@@ -467,7 +467,11 @@ namespace AngleSharp.Dom
             var wasConnected = registry is { HasDefinitions: true } && CustomElementRegistry.IsConnected(node);
             RemoveNode(index, node);
             NodeIsRemoved(node, oldPreviousSibling);
-            owningDocument?.RefreshBaseUrlForTreeChange(node);
+
+            if (!suppressBaseUrlUpdates)
+            {
+                owningDocument?.UpdateBaseUrlForRemoval(node);
+            }
 
             if (wasConnected)
             {
@@ -637,6 +641,30 @@ namespace AngleSharp.Dom
         }
 
         /// <summary>
+        /// Replaces the children from the given index on, for the parser to put any number of
+        /// nodes in between. The given nodes contain the replaced children, which have never
+        /// left and hence need no update, and others that do not have a parent.
+        /// </summary>
+        internal void ReplaceNodesFrom(Int32 index, List<IConstructableNode> nodes)
+        {
+            _children.Truncate(index);
+
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var node = (Node)nodes[i];
+
+                if (Object.ReferenceEquals(node._parent, this))
+                {
+                    _children.Add(node);
+                }
+                else
+                {
+                    AddNode(node);
+                }
+            }
+        }
+
+        /// <summary>
         /// Marks this node as having tree change steps of its own. Called by the constructors of
         /// the elements that have them, before the node can have a parent or children.
         /// </summary>
@@ -683,6 +711,51 @@ namespace AngleSharp.Dom
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Gets if this node comes before the other one, which has to be in the same tree.
+        /// </summary>
+        internal Boolean IsBefore(Node other)
+        {
+            var node = this;
+            var skew = 0;
+
+            for (var ancestor = _parent; ancestor is not null; ancestor = ancestor._parent)
+            {
+                skew++;
+            }
+
+            for (var ancestor = other._parent; ancestor is not null; ancestor = ancestor._parent)
+            {
+                skew--;
+            }
+
+            var isDeeper = skew > 0;
+
+            for (; skew > 0; skew--)
+            {
+                node = node._parent!;
+            }
+
+            for (; skew < 0; skew++)
+            {
+                other = other._parent!;
+            }
+
+            if (Object.ReferenceEquals(node, other))
+            {
+                return !isDeeper;
+            }
+
+            while (!Object.ReferenceEquals(node._parent, other._parent))
+            {
+                node = node._parent!;
+                other = other._parent!;
+            }
+
+            var siblings = node._parent!._children;
+            return siblings.Index(node) < siblings.Index(other);
         }
 
         private static Boolean IsTreeHook(Node node) =>
@@ -1586,6 +1659,8 @@ namespace AngleSharp.Dom
         // reason those are raw: this is construction, not a mutation of a finished document, so it
         // reports nothing and leaves the mutation version alone. The node removed steps and the
         // pre-remove hooks still run, since those are structural rather than observer bookkeeping.
+        // What the adoption agency removes is back in the tree right away and in the same order,
+        // so a base element in there stays the active one - unlike the one in a dropped body.
 
         void IConstructableNode.RemoveFromParent()
         {
@@ -1594,7 +1669,7 @@ namespace AngleSharp.Dom
 
         void IConstructableNode.RemoveChild(IConstructableNode childNode)
         {
-            RemoveChild((Node)childNode, true);
+            RemoveChild((Node)childNode, true, suppressBaseUrlUpdates: true);
         }
 
         void IConstructableNode.RemoveNode(Int32 idx, IConstructableNode childNode)

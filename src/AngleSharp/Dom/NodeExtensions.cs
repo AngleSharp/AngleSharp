@@ -363,16 +363,16 @@ namespace AngleSharp.Dom
         public static Boolean IsFollowing(this INode after, INode before) => before.IsPreceding(after);
 
         /// <summary>
-        /// Gets the associated host object, if any. This is mostly interesting
-        /// for the HTML5 template tag.
+        /// Gets the associated host object, if any. This is the template for its
+        /// contents and the element a shadow root is attached to.
         /// </summary>
         /// <param name="node">The node that probably has an host object</param>
         /// <returns>The host object or null.</returns>
         public static INode? GetAssociatedHost(this INode node)
         {
-            // Only a template's contents have a host, and those are always created by
-            // HtmlTemplateElement, so any other IDocumentFragment has none.
-            return (node as DocumentFragment)?.TemplateHost;
+            // A template's contents are always created by HtmlTemplateElement, so any other
+            // IDocumentFragment has no host
+            return node is IShadowRoot shadow ? shadow.Host : (node as DocumentFragment)?.TemplateHost;
         }
 
         /// <summary>
@@ -388,23 +388,24 @@ namespace AngleSharp.Dom
         public static Boolean IsHostIncludingInclusiveAncestor(this INode parent, INode node)
         {
             // A node without children is only an inclusive ancestor of itself, and only a template
-            // hosts another tree (its contents), so for any other childless node - such as every
-            // freshly created one - both walks up from node below are wasted
-            if (!parent.HasChildNodes && parent is not HtmlTemplateElement)
+            // (its contents) or an element with a shadow root hosts another tree, so for any other
+            // childless node - such as every freshly created one - the walks up below are wasted
+            if (!parent.HasChildNodes && parent is not HtmlTemplateElement && parent is not Element { ShadowRoot: not null })
             {
                 return parent == node;
             }
 
-            if (!parent.IsInclusiveAncestorOf(node))
+            // The host may itself be in a hosted tree, to any depth
+            while (!parent.IsInclusiveAncestorOf(node))
             {
                 var host = node.GetRoot().GetAssociatedHost();
 
-                if (host is not null)
+                if (host is null)
                 {
-                    return parent.IsInclusiveAncestorOf(host);
+                    return false;
                 }
 
-                return false;
+                node = host;
             }
 
             return true;

@@ -56,16 +56,12 @@ namespace AngleSharp.Html.Dom
         internal override void SetupElement()
         {
             base.SetupElement();
-
-            if (!IsInTemplateElement())
-            {
-                Owner.RefreshBaseUrl(this);
-            }
+            Owner.UpdateBaseUrl(this);
         }
 
         internal void UpdateUrl(String? url)
         {
-            Owner.RefreshBaseUrl(this);
+            Owner.UpdateBaseUrl(this);
         }
 
         internal void FreezeBaseUrl()
@@ -73,23 +69,6 @@ namespace AngleSharp.Html.Dom
             var fallback = Owner.FallbackBaseUrl;
             var url = new Url(fallback, this.GetOwnAttribute(AttributeNames.Href) ?? String.Empty);
             _frozenBaseUrl = url.IsInvalid || url.Scheme.Is(ProtocolNames.Data) || url.Scheme.Is(ProtocolNames.JavaScript) ? new Url(fallback) : url;
-        }
-
-        private Boolean IsInTemplateElement()
-        {
-            var ancestor = Parent;
-
-            while (ancestor is not null)
-            {
-                if (ancestor is HtmlTemplateElement)
-                {
-                    return true;
-                }
-
-                ancestor = ancestor.Parent;
-            }
-
-            return false;
         }
 
         #endregion

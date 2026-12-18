@@ -781,6 +781,7 @@ namespace AngleSharp.Dom
                 element._attributes.FastAddItem(attr);
             }
 
+            owner.TrackConstructedElement(element);
             element.SetupElement();
 
             if (owner.CustomElements is { HasDefinitions: true } registry)
@@ -801,12 +802,19 @@ namespace AngleSharp.Dom
 
         void IConstructableElement.SetAttribute(String? ns, StringOrMemory name, StringOrMemory value)
         {
-            SetAttribute(ns, name.ToString(), value.ToString());
+            GetPrefixAndLocalName(name.ToString(), ref ns, out var prefix, out var localName);
+            _attributes.FastSetItem(ns, prefix, localName, Owner.GetConstructionString(value));
         }
 
         void IConstructableElement.SetOwnAttribute(StringOrMemory name, StringOrMemory value)
         {
-            this.SetOwnAttribute(name.ToString(), value.ToString());
+            var localName = Owner.GetConstructionString(name);
+            _attributes.FastSetItem(null, null, localName, Owner.GetConstructionString(value));
+
+            if (localName.Is(AttributeNames.Id))
+            {
+                Owner.TrackConstructedElement(this);
+            }
         }
 
         StringOrMemory IConstructableElement.GetAttribute(StringOrMemory @namespace, StringOrMemory name)
@@ -834,6 +842,8 @@ namespace AngleSharp.Dom
                     item.Container = container;
                     container.FastAddItem(item);
                 }
+
+                document.TrackConstructedElement(this);
             }
         }
 

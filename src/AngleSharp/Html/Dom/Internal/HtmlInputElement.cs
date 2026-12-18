@@ -19,11 +19,14 @@ namespace AngleSharp.Html.Dom
     {
         #region Fields
 
-        private static readonly ConditionalWeakTable<Document, InputCollection> _inputs = new();
+        private static readonly ConditionalWeakTable<Document, DocumentRadios> _checkedRadios = new();
         private BaseInputType? _type;
         private Boolean? _checked;
         private Boolean _isCheckingRawValue;
         private Boolean _uncheckedByGroup;
+        // Where this is listed as a checked radio button, if it is
+        private CheckedRadios? _radios;
+        private Boolean _isSettingUp;
 
         #endregion
 
@@ -32,7 +35,6 @@ namespace AngleSharp.Html.Dom
         public HtmlInputElement(Document owner, String? prefix = null)
             : base(owner, TagNames.Input, prefix, NodeFlags.SelfClosing)
         {
-            _inputs.GetOrCreateValue(owner).Add(this);
         }
 
         #endregion
@@ -389,18 +391,26 @@ namespace AngleSharp.Html.Dom
 
         internal override void SetupElement()
         {
+            // The attributes are reported one by one, but the group is only known with all of them
+            _isSettingUp = true;
             base.SetupElement();
             var type = this.GetOwnAttribute(AttributeNames.Type);
             UpdateType(type!);
-            UpdateRadioGroup();
+            _isSettingUp = false;
+            UpdateRadioGroup(isNew: true);
         }
 
-        internal void UpdateType(String value) =>
+        internal void UpdateType(String value)
+        {
             _type = Context.GetFactory<IInputTypeFactory>().Create(this, value);
+            TrackCheckedRadio();
+        }
+
+        internal void UpdateName() => TrackCheckedRadio();
 
         internal void UpdateCheckedness()
         {
-            if (_checked is null)
+            if (_checked is null && !_isSettingUp)
             {
                 _uncheckedByGroup = false;
                 UpdateRadioGroup();
@@ -431,39 +441,30 @@ namespace AngleSharp.Html.Dom
             UpdateRadioGroup();
         }
 
-        protected override void NodeIsAdopted(Document oldDocument)
-        {
-            _inputs.GetOrCreateValue(oldDocument).Remove(this);
-            _inputs.GetOrCreateValue(Owner).Add(this);
-        }
+        protected override void NodeIsAdopted(Document oldDocument) => TrackCheckedRadio();
 
-        private void UpdateRadioGroup()
+        private Boolean IsCheckedRadio(String? name) =>
+            _type?.Name == InputTypeNames.Radio && !String.IsNullOrEmpty(name) && IsChecked;
+
+        private void UpdateRadioGroup(Boolean isNew = false)
         {
             var name = Name;
 
-            if (IsChecked && _type?.Name == InputTypeNames.Radio && !String.IsNullOrEmpty(name))
+            if (IsCheckedRadio(name))
             {
-                var form = Form;
-                var root = RadioGroupRoot;
-                var inputs = _inputs.GetOrCreateValue(Owner).Items;
+                _checkedRadios.GetOrCreateValue(Owner).Check(this, name!, isNew);
+            }
+        }
 
-                for (var i = 0; i < inputs.Count; i++)
-                {
-                    if (inputs[i].TryGetTarget(out var other) && !ReferenceEquals(this, other) &&
-                        other._type?.Name == InputTypeNames.Radio && other.IsChecked &&
-                        String.Equals(name, other.Name, StringComparison.Ordinal) &&
-                        ReferenceEquals(root, other.RadioGroupRoot) && ReferenceEquals(form, other.Form))
-                    {
-                        if (other._checked.HasValue)
-                        {
-                            other._checked = false;
-                        }
-                        else
-                        {
-                            other._uncheckedByGroup = true;
-                        }
-                    }
-                }
+        // A checked radio button has to be found by the ones that get checked later on. This is
+        // necessary whenever it may have become one, or one of another name or document.
+        private void TrackCheckedRadio()
+        {
+            var name = Name;
+
+            if (!_isSettingUp && IsCheckedRadio(name))
+            {
+                _checkedRadios.GetOrCreateValue(Owner).Track(this, name!);
             }
         }
 
@@ -471,48 +472,302 @@ namespace AngleSharp.Html.Dom
         private INode RadioGroupRoot =>
             this.GetAncestor<HtmlTemplateElement>() is { IsParsingContent: true } template ? template : this.GetRoot();
 
-        private sealed class InputCollection
+        /// <summary>
+        /// The checked radio buttons of a document by their name. Checking one only has to look
+        /// at these to find the one it replaces, not at all inputs of the document.
+        /// </summary>
+        private sealed class DocumentRadios
         {
+            private readonly Dictionary<String, CheckedRadios> _names = new(StringComparer.Ordinal);
             private Int32 _cleanupThreshold = 64;
 
-            public InputCollection()
+            /// <summary>
+            /// Unchecks the others in the group of the given radio button. A new one has just been
+            /// set up and is not known to anyone else, which is how all of a parsed document are.
+            /// </summary>
+            public void Check(HtmlInputElement input, String name, Boolean isNew)
             {
-                Items = new List<WeakReference<HtmlInputElement>>();
+                var radios = GetRadios(name);
+
+                if (isNew)
+                {
+                    radios.AddNew(input);
+                }
+                else
+                {
+                    radios.UncheckOthers(input);
+                    radios.Add(input);
+                }
             }
 
-            public List<WeakReference<HtmlInputElement>> Items { get; }
+            public void Track(HtmlInputElement input, String name) => GetRadios(name).Add(input);
+
+            private CheckedRadios GetRadios(String name)
+            {
+                if (!_names.TryGetValue(name, out var radios))
+                {
+                    if (_names.Count >= _cleanupThreshold)
+                    {
+                        RemoveUnusedNames();
+                        _cleanupThreshold = Math.Max(64, _names.Count * 2);
+                    }
+
+                    radios = new CheckedRadios(name);
+                    _names.Add(name, radios);
+                }
+
+                return radios;
+            }
+
+            private void RemoveUnusedNames()
+            {
+                var unused = new List<String>();
+
+                foreach (var entry in _names)
+                {
+                    if (entry.Value.Clean() == 0)
+                    {
+                        unused.Add(entry.Key);
+                    }
+                }
+
+                foreach (var name in unused)
+                {
+                    _names.Remove(name);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The checked radio buttons with the same name, which may still be in different groups.
+        /// The ones that have been unchecked, renamed, adopted or collected are left in until
+        /// the next time the list is gone through.
+        /// </summary>
+        private sealed class CheckedRadios(String name)
+        {
+            private const Int32 GroupingThreshold = 32;
+
+            private readonly List<WeakReference<HtmlInputElement>> _items = [];
+            private Int32 _cleanupThreshold = 64;
+
+            // The same by the root of their tree and their form, or the root once more without one.
+            // It is there for documents with the same name in any number of forms, where comparing
+            // with each of them is quadratic. While parsing, what is in the tree normally stays
+            // where it is, so the groups are only used there and are dropped after a mutation.
+            private ConditionalWeakTable<INode, Dictionary<INode, List<WeakReference<HtmlInputElement>>>>? _groups;
+            private Int64 _version;
 
             public void Add(HtmlInputElement input)
             {
-                if (Items.Count >= _cleanupThreshold)
+                if (!ReferenceEquals(input._radios, this))
                 {
-                    var kept = 0;
-
-                    for (var i = 0; i < Items.Count; i++)
-                    {
-                        if (Items[i].TryGetTarget(out _))
-                        {
-                            Items[kept++] = Items[i];
-                        }
-                    }
-
-                    Items.RemoveRange(kept, Items.Count - kept);
-                    _cleanupThreshold = Math.Max(64, kept * 2);
+                    Append(input);
+                    _groups = null;
+                    _version = -1;
                 }
-
-                Items.Add(new WeakReference<HtmlInputElement>(input));
             }
 
-            public void Remove(HtmlInputElement input)
+            public void AddNew(HtmlInputElement input)
             {
-                for (var i = 0; i < Items.Count; i++)
+                if (input.Parent is null)
                 {
-                    if (Items[i].TryGetTarget(out var item) && ReferenceEquals(item, input))
+                    // A clone is on its own until it is inserted, which is a mutation
+                    Append(input);
+                    return;
+                }
+
+                var form = GetForm(input);
+                var root = input.RadioGroupRoot;
+                var version = input.Owner.MutationVersion;
+
+                // Grouping takes longer than comparing with each one once, so it has to wait until
+                // there is a second new one without a mutation in between
+                if (_items.Count <= GroupingThreshold || _version != version)
+                {
+                    _groups = null;
+                    _version = version;
+                    Uncheck(_items, input, form, root, isNew: true);
+                    Append(input);
+                }
+                else
+                {
+                    if (_groups is null)
                     {
-                        Items.RemoveAt(i);
-                        return;
+                        CreateGroups();
+                    }
+
+                    UpdateFormless(root);
+                    var group = GetGroup(form, root);
+                    Uncheck(group, input, form, root, isNew: true, isGroup: true);
+                    group.Add(Append(input));
+                }
+            }
+
+            public void UncheckOthers(HtmlInputElement input) =>
+                Uncheck(_items, input, input.Form, input.RadioGroupRoot, isNew: false);
+
+            /// <summary>
+            /// Drops the ones that do not belong here any more.
+            /// </summary>
+            /// <returns>The number of the remaining ones.</returns>
+            public Int32 Clean()
+            {
+                var kept = 0;
+
+                for (var i = 0; i < _items.Count; i++)
+                {
+                    if (Find(_items[i]) is not null)
+                    {
+                        _items[kept++] = _items[i];
                     }
                 }
+
+                _items.RemoveRange(kept, _items.Count - kept);
+                return kept;
+            }
+
+            private WeakReference<HtmlInputElement> Append(HtmlInputElement input)
+            {
+                if (_items.Count >= _cleanupThreshold)
+                {
+                    _cleanupThreshold = Math.Max(64, Clean() * 2);
+                }
+
+                var item = new WeakReference<HtmlInputElement>(input);
+                input._radios = this;
+                _items.Add(item);
+                return item;
+            }
+
+            private void Uncheck(List<WeakReference<HtmlInputElement>> items, HtmlInputElement input, IHtmlFormElement? form, INode root, Boolean isNew, Boolean isGroup = false)
+            {
+                var kept = 0;
+
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var other = Find(items[i]);
+
+                    if (other is null)
+                    {
+                        continue;
+                    }
+
+                    var otherForm = isNew ? GetForm(other) : other.Form;
+                    var otherRoot = other.RadioGroupRoot;
+
+                    if (ReferenceEquals(input, other) || !ReferenceEquals(root, otherRoot) || !ReferenceEquals(form, otherForm))
+                    {
+                        if (isGroup)
+                        {
+                            // Misnested tags have moved it somewhere else
+                            GetGroup(otherForm, otherRoot).Add(items[i]);
+                        }
+                        else
+                        {
+                            items[kept++] = items[i];
+                        }
+
+                        continue;
+                    }
+
+                    if (other._checked.HasValue)
+                    {
+                        other._checked = false;
+                    }
+                    else
+                    {
+                        other._uncheckedByGroup = true;
+                    }
+
+                    other._radios = null;
+                }
+
+                items.RemoveRange(kept, items.Count - kept);
+            }
+
+            // The form owner, without walking the document under construction for each form attribute
+            private static IHtmlFormElement? GetForm(HtmlInputElement input)
+            {
+                var id = input.GetOwnAttribute(AttributeNames.Form);
+
+                if (!String.IsNullOrEmpty(id) && ReferenceEquals(input.GetRoot(), input.Owner))
+                {
+                    return input.Owner.FindConstructedElement(id!) as IHtmlFormElement;
+                }
+
+                return input.Form;
+            }
+
+            private void CreateGroups()
+            {
+                _groups = new ConditionalWeakTable<INode, Dictionary<INode, List<WeakReference<HtmlInputElement>>>>();
+
+                foreach (var item in _items)
+                {
+                    if (Find(item) is { } input)
+                    {
+                        GetGroup(GetForm(input), input.RadioGroupRoot).Add(item);
+                    }
+                }
+            }
+
+            private List<WeakReference<HtmlInputElement>> GetGroup(IHtmlFormElement? form, INode root)
+            {
+                var forms = _groups!.GetOrCreateValue(root);
+                var key = form ?? root;
+
+                if (!forms.TryGetValue(key, out var group))
+                {
+                    group = [];
+                    forms.Add(key, group);
+                }
+
+                return group;
+            }
+
+            // The form that a form attribute refers to may follow the radio button. There is hardly
+            // ever more than one to look at: they are a group, where the last one unchecks the others.
+            private void UpdateFormless(INode root)
+            {
+                var items = GetGroup(null, root);
+                var kept = 0;
+
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var input = Find(items[i]);
+
+                    if (input is null)
+                    {
+                        continue;
+                    }
+
+                    if (input.HasOwnAttribute(AttributeNames.Form) && GetForm(input) is { } form)
+                    {
+                        GetGroup(form, root).Add(items[i]);
+                    }
+                    else
+                    {
+                        items[kept++] = items[i];
+                    }
+                }
+
+                items.RemoveRange(kept, items.Count - kept);
+            }
+
+            private HtmlInputElement? Find(WeakReference<HtmlInputElement> item)
+            {
+                if (!item.TryGetTarget(out var input) || !ReferenceEquals(input._radios, this))
+                {
+                    return null;
+                }
+
+                if (!input.IsCheckedRadio(name) || !String.Equals(name, input.Name, StringComparison.Ordinal))
+                {
+                    input._radios = null;
+                    return null;
+                }
+
+                return input;
             }
         }
 

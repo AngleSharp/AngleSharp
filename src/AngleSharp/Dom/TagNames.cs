@@ -947,6 +947,14 @@ namespace AngleSharp.Dom
             Td, Th
         };
 
+        /// <summary>
+        /// Contains the names HtmlDomBuilderExtensions.SelectMode has an insertion mode for.
+        /// </summary>
+        internal static readonly HashSet<StringOrMemory> AllInsertionModes = new (WellKnownNameComparer.Instance)
+        {
+            Select, Td, Th, Tr, Tbody, Tfoot, Thead, Body, Table, Caption, Colgroup, Template, Html, Head, Frameset
+        };
+
         internal static readonly HashSet<StringOrMemory> AllTableCellsRows = new (WellKnownNameComparer.Instance)
         {
             Tr, Td, Th

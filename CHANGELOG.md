@@ -3,9 +3,18 @@
 Released on Friday, December 18 2026.
 
 - Improved performance of parsing misnested formatting elements such as a repeated `<a><b>`
+- Improved performance of parsing tags below many open elements such as `<button></button>` in nested `<div>`
+- Improved performance of parsing many `<base>` elements, checked radio buttons, and nested tables with misplaced content
+- Improved performance of parsing `<svg>` and `<math>` elements with many attributes
+- Improved performance of inserting and removing nodes in the middle of thousands of children
 - Improved performance of `TextEncoding.Parse` to scan iteratively in linear time instead of recursing and allocating quadratically (#1452) @nphungthinh2601
 - Fixed `:nth-child()` and related `:nth-*` selectors overflowing on out-of-bounds `An+B` values instead of rejecting them (#1454) @nphungthinh2601
 - Fixed `CssTokenizer` overflowing the stack on selectors with repeated `.` or `/**/` comments (#1453) @nphungthinh2601
+- Fixed exceptions when parsing a fragment with `<select>` or `</html>` in the context of a `select` element
+- Fixed an exception when parsing `</td>` or `</th>` without an open table cell
+- Fixed a template or an element with a shadow root being insertable into its own nested contents
+- Fixed `MutationVersion` being advanced by parsing `<svg>` and `<math>` elements with attributes
+- Fixed `<base>` being ignored within misnested tags and being used from a declarative shadow root
 - Fixed relative references dropping the username and password of the base URL (#1446) @HawkForge
 - Fixed the fragment of a URL not being percent-encoded, with `:target` still matching such an `id` (#1447) @HawkForge
 - Fixed hosts containing `<`, `>`, `^`, `|` or control characters being accepted in a URL (#1448) @HawkForge

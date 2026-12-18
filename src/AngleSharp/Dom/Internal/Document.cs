@@ -71,6 +71,7 @@ namespace AngleSharp.Dom
         private Boolean _isParsingWrittenText;
         private StringCache? _constructionStrings;
         private Int32 _constructionStringCount;
+        private ElementIdIndex? _constructionIds;
         private Document? _templateContentsOwner;
         private Boolean _isTemplateContentsOwner;
 
@@ -848,6 +849,20 @@ namespace AngleSharp.Dom
             return text.ToString();
         }
 
+        /// <summary>
+        /// Finds the same element as GetElementById, but without walking the document each time.
+        /// </summary>
+        /// <remarks>
+        /// Only for what is looked up while the document is being built; as with the strings above,
+        /// the index is dropped when loading has finished.
+        /// </remarks>
+        internal Element? FindConstructedElement(String id) => (_constructionIds ??= new ElementIdIndex(this)).Find(id);
+
+        /// <summary>
+        /// Has to be called for an element that got its attributes other than by a mutation.
+        /// </summary>
+        internal void TrackConstructedElement(Element element) => _constructionIds?.Add(element);
+
         internal IAttributeObserver[] AttributeObservers =>
             _attributeObservers ??= _context.GetServices<IAttributeObserver>().ToArray();
 
@@ -890,7 +905,7 @@ namespace AngleSharp.Dom
 
             foreach (var node in this.GetDescendants())
             {
-                if (node is HtmlBaseElement baseElement && baseElement.HasHref)
+                if (node is HtmlBaseElement baseElement && baseElement.HasHref && IsInTree(baseElement))
                 {
                     firstBase = baseElement;
                     break;
@@ -908,21 +923,86 @@ namespace AngleSharp.Dom
             }
         }
 
-        internal void RefreshBaseUrlForTreeChange(Node changedNode)
+        /// <summary>
+        /// Updates the base URL after the given element has been set up or got another href.
+        /// </summary>
+        internal void UpdateBaseUrl(HtmlBaseElement element)
         {
-            if (changedNode.HasTreeHooks && ContainsBaseElement(changedNode))
+            if (!Object.ReferenceEquals(element, _activeBaseElement))
+            {
+                ActivateBaseElement(element);
+            }
+            else if (element.HasHref)
+            {
+                element.FreezeBaseUrl();
+            }
+            else
             {
                 RefreshBaseUrl();
             }
         }
 
-        private static Boolean ContainsBaseElement(Node node)
+        /// <summary>
+        /// Updates the base URL after the given node has been inserted somewhere.
+        /// </summary>
+        internal void UpdateBaseUrlForInsertion(Node node)
         {
+            if (!node.HasTreeHooks)
+            {
+                return;
+            }
+
             foreach (var hook in node.GetTreeHooks())
             {
-                if (hook is HtmlBaseElement)
+                if (hook is HtmlBaseElement { HasHref: true } element)
+                {
+                    ActivateBaseElement(element);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Updates the base URL after the given node has been removed from where it was.
+        /// </summary>
+        internal void UpdateBaseUrlForRemoval(Node node)
+        {
+            if (node.HasTreeHooks && _activeBaseElement is not null && !IsInTree(_activeBaseElement))
+            {
+                RefreshBaseUrl();
+            }
+        }
+
+        // The active base element is the first one of the document with a href, so another one
+        // only has to be compared with it. Looking for the first one again would take a walk over
+        // the document for every base element in it.
+        private void ActivateBaseElement(HtmlBaseElement element)
+        {
+            if (!element.HasHref || Object.ReferenceEquals(element, _activeBaseElement) || !IsInTree(element))
+            {
+                return;
+            }
+
+            if (_activeBaseElement is null || element.IsBefore(_activeBaseElement))
+            {
+                element.FreezeBaseUrl();
+                _activeBaseElement = element;
+            }
+        }
+
+        // What the parser has put into a template that is still open is only there until the
+        // template gets closed, hence it is not a part of the document.
+        private Boolean IsInTree(HtmlBaseElement element)
+        {
+            for (Node? ancestor = element.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (Object.ReferenceEquals(ancestor, this))
                 {
                     return true;
+                }
+                else if (ancestor is HtmlTemplateElement { IsParsingContent: true })
+                {
+                    return false;
                 }
             }
 
@@ -1568,9 +1648,10 @@ namespace AngleSharp.Dom
         /// </summary>
         internal async Task FinishLoadingAsync()
         {
-            // Only the tree builder shares strings, and it is done.
+            // Only the tree builder shares strings and looks up ids, and it is done.
             _constructionStrings = null;
             _constructionStringCount = 0;
+            _constructionIds = null;
 
             var tasks = GetAttachedReferences<Task>().ToArray();
             CustomElements?.ParsingFinished();

@@ -91,7 +91,7 @@ namespace AngleSharp.Html.Dom
                 _content.AddNode(node);
             }
 
-            Owner.RefreshBaseUrlForTreeChange(_content);
+            Owner.UpdateBaseUrlForRemoval(_content);
         }
 
         #endregion

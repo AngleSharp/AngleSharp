@@ -219,6 +219,39 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual("https://example.test/activated/", document.BaseUri);
         }
 
+        // Misnested tags make the parser take the div out of the b and put it back next to it
+        [TestCase("<b><div><base href='/first/'></b>")]
+        [TestCase("<b><div><base href='/first/'></b><base href='/second/'>")]
+        [TestCase("<table><tr><td><base href='/second/'></td><base href='/first/'></tr></table>")]
+        [TestCase("<base><base href='/first/'><base href='/second/'>")]
+        [TestCase("<template><base href='/inert/'><template><base href='/inert/'></template></template><base href='/first/'>")]
+        public async Task FirstBaseInTreeOrderIsUsedWhereverTheParserPutIt(String html)
+        {
+            var document = await OpenAsync(html).ConfigureAwait(false);
+            Assert.AreEqual("/first/", document.QuerySelector("base[href]").GetAttribute("href"));
+            Assert.AreEqual("https://example.test/first/", document.BaseUri);
+        }
+
+        [Test]
+        public async Task BaseInDeclarativeShadowRootDoesNotChooseDocumentBase()
+        {
+            var document = await OpenAsync("<div><template shadowrootmode=open><base href='/shadow/'></template></div>").ConfigureAwait(false);
+            Assert.IsNotNull(document.QuerySelector("div").ShadowRoot.QuerySelector("base"));
+            Assert.AreEqual("https://example.test/start/page", document.BaseUri);
+        }
+
+        [Test]
+        public async Task InnerHtmlChoosesTheFirstBaseOfAll()
+        {
+            var document = await OpenAsync("<div></div><p><base href='/last/'></p>").ConfigureAwait(false);
+            document.QuerySelector("div").InnerHtml = "<base><i><base href='/first/'></i><base href='/second/'>";
+            Assert.AreEqual("https://example.test/first/", document.BaseUri);
+            document.QuerySelector("i").Remove();
+            Assert.AreEqual("https://example.test/second/", document.BaseUri);
+            document.QuerySelector("div").InnerHtml = String.Empty;
+            Assert.AreEqual("https://example.test/last/", document.BaseUri);
+        }
+
         [Test]
         public async Task OrdinaryDomChildrenOfTemplateAreNotTemplateContent()
         {

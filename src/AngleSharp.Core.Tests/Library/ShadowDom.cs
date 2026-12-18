@@ -42,6 +42,22 @@
         }
 
         [Test]
+        public async Task HostCannotBeInsertedIntoItsShadowTree()
+        {
+            var document = await CreateStandardDom();
+            var host = document.QuerySelector("#host");
+            var child = host.QuerySelector("span");
+            var shadowRoot = child.AttachShadow(mode: ShadowRootMode.Open);
+
+            // The child has no children of its own, the host is above it
+            Assert.Throws<DomException>(() => shadowRoot.AppendChild(child));
+            Assert.Throws<DomException>(() => shadowRoot.AppendChild(host));
+            Assert.AreSame(child, shadowRoot.GetAssociatedHost());
+            Assert.AreEqual(0, shadowRoot.ChildElementCount);
+            Assert.AreSame(document.Body, host.Parent);
+        }
+
+        [Test]
         public async Task DefaultSlotOfShadowRootShouldContainUnassignedNodes()
         {
             var document = await CreateStandardDom();

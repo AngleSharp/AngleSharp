@@ -131,40 +131,6 @@ namespace AngleSharp.Html.Parser
             formatting.Add(element);
         }
 
-        public static void ClearFormatting(this List<Element> formatting)
-        {
-            ClearFormatting<Element>(formatting);
-        }
-
-        public static void ClearFormatting<TElement>(this List<TElement> formatting)
-            where TElement: class, IConstructableElement
-        {
-            while (formatting.Count != 0)
-            {
-                var index = formatting.Count - 1;
-                var entry = formatting[index];
-                formatting.RemoveAt(index);
-
-                if (entry is null)
-                {
-                    break;
-                }
-            }
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void AddScopeMarker(this List<Element> formatting)
-        {
-            AddScopeMarker<Element>(formatting);
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void AddScopeMarker<TElement>(this List<TElement> formatting)
-            where TElement: class, IConstructableElement
-        {
-            formatting.Add(null!);
-        }
-
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void AddComment(this Element parent, HtmlToken token)
         {
