@@ -283,6 +283,7 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(255, StoredCount(document.GetElementById("b")));
         }
 
+        [TimeBound]
         [Test]
         public void UnwrappingIsLinearInADocumentThatHasHooksElsewhere()
         {

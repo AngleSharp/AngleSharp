@@ -13,6 +13,7 @@ using NUnit.Framework;
 /// for the rest of its group, for which the form of each candidate was looked up by its id. The
 /// time is bound as in <see cref="DeepStackParsingTests"/>.
 /// </summary>
+[TimeBound]
 public class RepeatedElementParsingTests
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);

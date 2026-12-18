@@ -20,6 +20,7 @@ public class DeepStackParsingTests
 {
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
 
+    [TimeBound]
     [Test]
     public void ManyUnclosedBlockElements()
     {
@@ -33,6 +34,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} unclosed divs took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [Test]
     public void ManyStrayParagraphEndTagsUnderManyOpenElements()
     {
@@ -48,6 +50,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} stray </p> took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [Test]
     public void ManyFormattingElementsUnderManyOpenElements()
     {
@@ -63,6 +66,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} nested <span><b> took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [TestCase("<a><b>", "a", "b")]
     [TestCase("<nobr><b>", "nobr", "b")]
     [TestCase("<b><i></b>", "b", "i")]
@@ -85,6 +89,7 @@ public class DeepStackParsingTests
 
     // A tag that leaves the stack as deep as it has been, under many open elements: every one
     // of them asks for an element that is not there, or for one at the bottom of the stack
+    [TimeBound]
     [TestCase("", "<span>", "</x>", 0)]
     [TestCase("", "<b>", "</i>", 0)]
     [TestCase("", "<span>", "</div>", 0)]
@@ -114,6 +119,7 @@ public class DeepStackParsingTests
 
     // The adoption agency moves each block below the previous one, which nests them past the
     // maximum depth until the tree has been built
+    [TimeBound]
     [TestCase("<a><div>", "", "div")]
     [TestCase("<a><div><div>", "", "div")]
     [TestCase("<font><div></font>", "", "div")]
@@ -132,6 +138,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} times {blocks} and {tags} took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [TestCase("<b>", "<span><div>", "</b>")]
     [TestCase("<b>", "<span><div>", "</b><br>")]
     [TestCase("<b><i>", "<span><div>", "</b></i>")]
@@ -148,6 +155,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} times {open} and {tags} took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [Test]
     public void ManyElementsMovedWithinTheChildrenOfTheirParent()
     {
@@ -163,6 +171,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} times </b></i> took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [TestCase("x")]
     [TestCase("<br>")]
     public void ManyFosterParentedNodesInNestedTables(String content)
@@ -178,6 +187,7 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} nested tables with {content} took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TimeBound]
     [Test]
     public void ManyFormattingElementsUnderManyScopeMarkers()
     {

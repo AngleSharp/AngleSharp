@@ -72,10 +72,12 @@ namespace AngleSharp.Core.Tests.Html
             Assert.AreEqual(" \nThis is test 2", tokenP2data.Data);
         }
 
+        [TimeBound]
         [Test]
         public void TokenizationLargePlainTextRunReadOnlyMemoryIsLinear()
             => AssertLargePlainTextRunIsLinear(text => new TextSource(new ReadOnlyMemoryTextSource(text)));
 
+        [TimeBound]
         [Test]
         public void TokenizationLargePlainTextRunCharArrayIsLinear()
             => AssertLargePlainTextRunIsLinear(text => new TextSource(new CharArrayTextSource(text.ToCharArray(), text.Length)));

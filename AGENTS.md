@@ -332,6 +332,11 @@ Assert.AreEqual(1, document.QuerySelectorAll(".note").Length);
 - Tests that genuinely need network call `Helper.IsNetworkAvailable()`, which reports
   `Inconclusive` rather than failing; `Helper.IsFramework(...)` does the same for TFM-specific
   tests.
+- **A test that asserts an upper bound on its running time gets `[TimeBound]`**, which skips it on
+  `net462`/`net472`. Such a test guards how the time grows with the input, which `net10.0` already
+  determines; the .NET Framework is several times slower at the same work and only trips the
+  bound. Do not raise the bound for it, and keep assertions that should hold on every target in a
+  test of their own.
 - **Large parts of the suite are generated** from the official spec suites by the scripts in
   `src/TestGeneration` (`generate.linq` for LINQPad, `generator.js` for the JS ones) out of
   html5lib `.dat` files and W3C JSON fixtures: `Html/TreeConstruction.cs` (~3400 lines),

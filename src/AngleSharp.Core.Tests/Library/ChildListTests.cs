@@ -150,6 +150,7 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(4800, index);
         }
 
+        [TimeBound]
         [Test]
         public void ChangesInTheMiddleOfManyChildrenAreFast()
         {
@@ -309,6 +310,7 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(0, body.Children.Length);
         }
 
+        [TimeBound]
         [Test]
         public void UnwrappingDeeplyNestedElementsIsLinear()
         {
