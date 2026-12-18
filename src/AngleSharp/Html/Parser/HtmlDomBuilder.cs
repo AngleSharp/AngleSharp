@@ -3350,7 +3350,7 @@ namespace AngleSharp.Html.Parser
                     break;
                 }
 
-                var openIndex = _openElements.IndexOf(formattingElement);
+                var openIndex = IndexOfOpenElement(formattingElement);
 
                 if (openIndex == -1)
                 {
@@ -3462,7 +3462,7 @@ namespace AngleSharp.Html.Parser
                 // foster parenting or the limit it can move down, and wrapping its children moves
                 // them down once more - where that may reach past the limit, it is restored after
                 // the tree has been built, as the steps here have to stay as specified.
-                var furthestIndex = _openElements.IndexOf(furthestBlock);
+                var furthestIndex = IndexOfOpenElement(furthestBlock);
                 var newDepth = GetDepth(furthestBlock);
                 var shift = Math.Max(newDepth - furthestDepth, 0) + 1;
                 var deepest = furthestDepth + reach + shift;
@@ -3501,7 +3501,7 @@ namespace AngleSharp.Html.Parser
 
                 _formattingElements.Insert(bookmark, element);
                 CloseNode(formattingElement);
-                var position = _openElements.IndexOf(furthestBlock) + 1;
+                var position = IndexOfOpenElement(furthestBlock) + 1;
                 InsertOpenElement(position, element, new OpenDepth(newDepth + 1, deepest));
             }
         }
@@ -4295,7 +4295,7 @@ namespace AngleSharp.Html.Parser
         private void CloseNode(IConstructableElement element)
         {
             element.SetupElement();
-            var index = _openElements.IndexOf(element);
+            var index = IndexOfOpenElement(element);
 
             if (index != -1)
             {
@@ -4643,6 +4643,20 @@ namespace AngleSharp.Html.Parser
 
         private Boolean IsOpenElement(IConstructableElement element) =>
             _openElementSet?.Contains(element) ?? _openElements.Contains(element);
+
+        /// <summary>
+        /// Gets the index of an element in the stack of open elements, or -1 if it is not open.
+        /// </summary>
+        /// <remarks>
+        /// The adoption agency asks for elements that sit close to the current node, or that it
+        /// has just closed. The stack is not bounded by the maximum depth and misnested
+        /// formatting elements (e.g. a, b, a, b, ...) leave one more element on it each time,
+        /// so searching it from the front made such a document quadratic.
+        /// </remarks>
+        /// <param name="element">The element to look for.</param>
+        /// <returns>The index of the element, otherwise -1.</returns>
+        private Int32 IndexOfOpenElement(IConstructableElement element) =>
+            _openElementSet?.Contains(element) == false ? -1 : _openElements.LastIndexOf(element);
 
         private void ForgetOpenElement(IConstructableElement element)
         {

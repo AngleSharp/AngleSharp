@@ -1,7 +1,8 @@
 # 1.11.2
 
-Released on tbd.
+Released on Friday, December 18 2026.
 
+- Improved performance of parsing misnested formatting elements such as a repeated `<a><b>`
 - Improved performance of `TextEncoding.Parse` to scan iteratively in linear time instead of recursing and allocating quadratically (#1452) @nphungthinh2601
 - Fixed `:nth-child()` and related `:nth-*` selectors overflowing on out-of-bounds `An+B` values instead of rejecting them (#1454) @nphungthinh2601
 - Fixed `CssTokenizer` overflowing the stack on selectors with repeated `.` or `/**/` comments (#1453) @nphungthinh2601

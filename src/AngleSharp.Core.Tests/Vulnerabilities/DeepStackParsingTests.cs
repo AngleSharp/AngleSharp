@@ -61,6 +61,36 @@ public class DeepStackParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} nested <span><b> took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TestCase("<a><b>", "a", "b")]
+    [TestCase("<nobr><b>", "nobr", "b")]
+    [TestCase("<b><i></b>", "b", "i")]
+    public void ManyMisnestedFormattingElements(String pair, String closed, String reopened)
+    {
+        const Int32 count = 150_000;
+        var source = String.Concat(Enumerable.Repeat(pair, count)) + "x";
+
+        var (document, elapsed) = Parse(source);
+
+        // Each pair closes the first element, which takes the second one with it. That one is
+        // reconstructed and stays open, so the stack of open elements grows with every pair,
+        // and the adoption agency searched it from the bottom for an element near its top.
+        var expected = pair.Contains("</") ? 2 * count : 2 * count - 1;
+        Assert.AreEqual(count, document.QuerySelectorAll(closed).Length);
+        Assert.AreEqual(expected, document.QuerySelectorAll(reopened).Length);
+        Assert.AreEqual("x", document.Body.TextContent);
+        Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} times {pair} took {elapsed.TotalSeconds:F1}s.");
+    }
+
+    [Test]
+    public void MisnestedFormattingElementsNestInTheReconstructedOnes()
+    {
+        // HTML 13.2.6.4.7: an a start tag with an a in the list of active formatting elements
+        // runs the adoption agency for it and then reconstructs the formatting elements.
+        var document = "<a><b>1<a><b>2<a><b>3".ToHtmlDocument();
+
+        Assert.AreEqual("<a><b>1</b></a><b><a><b>2</b></a><b><a><b>3</b></a></b></b>", document.Body.InnerHtml);
+    }
+
     [TestCase("<p>a<button><div>b</div></button>c", "<p>a<button><div>b</div></button>c</p>")]
     [TestCase("<p>a<div>b", "<p>a</p><div>b</div>")]
     [TestCase("<div><p>a</div><div>b", "<div><p>a</p></div><div>b</div>")]
@@ -77,7 +107,7 @@ public class DeepStackParsingTests
     [Test]
     public void FormattingIsReconstructedTheSameAtAnyDepth(
         [Values(0, 60, 63, 64, 65, 66, 200)] Int32 depth,
-        [Values("<b><i>x</b>y<p>z", "<b>1<p>2</b>3</p>4", "<a><b><p>x</a>y</b>z", "<i>1<table><tr><td>2</i>3</td></tr></table>4")] String fragment)
+        [Values("<b><i>x</b>y<p>z", "<b>1<p>2</b>3</p>4", "<a><b><p>x</a>y</b>z", "<a><b>1<a><b>2<a><b>3", "<i>1<table><tr><td>2</i>3</td></tr></table>4")] String fragment)
     {
         // The set of open elements is only created once the stack gets deep, so the same
         // markup is parsed below, at and above that point, also while the adoption agency
