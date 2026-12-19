@@ -1,3 +1,9 @@
+# 1.11.3
+
+Released on TBD.
+
+- Improved source generator for registration creation
+
 # 1.11.2
 
 Released on Friday, December 18 2026.

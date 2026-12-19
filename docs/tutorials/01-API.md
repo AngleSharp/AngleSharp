@@ -89,7 +89,7 @@ Writing such a registration by hand is not needed for a library that already car
 [assembly: GenerateDomRegistration("MyLibrary.MyLibraryDom")]
 ```
 
-The generated `MyLibraryDom.Register` follows the rules a reflecting engine applies to the same attributes, including the members the library adds to the DOM of others (`[DomExposed]`). Members it cannot express are reported as warnings (`ASDOM001` to `ASDOM003`). The DOM of AngleSharp itself is declared by `AngleSharp.Scripting.CoreDom.Register`.
+The generated `MyLibraryDom.Register` follows the rules a reflecting engine applies to the same attributes, including the members the library adds to the DOM of others (`[DomExposed]`). Members it cannot express are reported as warnings (`ASDOM001` to `ASDOM004`). The DOM of AngleSharp itself is declared by `AngleSharp.Scripting.CoreDom.Register`.
 
 ### ISpellCheckService
 

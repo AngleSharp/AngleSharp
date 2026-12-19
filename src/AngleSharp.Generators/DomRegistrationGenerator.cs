@@ -112,5 +112,17 @@ namespace AngleSharp.Generators
             Category,
             DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
+
+        /// <summary>
+        /// A type with DOM members but no DOM name of its own or of a type it builds on, which a
+        /// registration therefore never declares, while reflection reads its members.
+        /// </summary>
+        public static readonly DiagnosticDescriptor Unnamed = new DiagnosticDescriptor(
+            "ASDOM004",
+            "DOM type not registered",
+            "'{0}' has DOM members but no [DomName], so it is not registered and scripts see none of its members",
+            Category,
+            DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
     }
 }
