@@ -1,6 +1,8 @@
 namespace AngleSharp.Core.Tests.Css
 {
     using System;
+    using System.Threading.Tasks;
+    using AngleSharp.Css.Dom;
     using AngleSharp.Css.Parser;
     using AngleSharp.Dom;
     using NUnit.Framework;
@@ -257,6 +259,86 @@ namespace AngleSharp.Core.Tests.Css
             Assert.NotNull(reparsed);
             Assert.AreEqual(selector.Text, reparsed!.Text);
             Assert.AreEqual(selector.Specificity, reparsed.Specificity);
+        }
+
+        private static readonly String[] ReuseSelectors =
+        [
+            "div p.a",
+            ":is(div, :not(p:has(> a)))",
+            ":is(a, :not(b",
+            "ul.toc > li.tocline2:nth-child(2n+1 of .x)",
+            ":where(:is(nav, header) :not(.c) > a), p",
+            "a[href",
+            "li:has(+ p, ~ q)",
+            ":not(:not(:not(",
+            "h1 + h2 ~ h3, h4",
+            "x:is()",
+            "#title.c > *",
+        ];
+
+        [Test]
+        public void ParseSelector_AfterInvalidSelectors_ParsesLikeAFreshParser()
+        {
+            // The parser reuses its constructors, so state an invalid input leaves behind
+            // (an unclosed function, a pending compound) must not leak into the next one.
+            var parser = new CssSelectorParser();
+
+            for (var round = 0; round < 3; round++)
+            {
+                foreach (var text in ReuseSelectors)
+                {
+                    // A trailing space defeats the cache without changing the selector
+                    var reused = parser.ParseSelector(text + new String(' ', round));
+                    var fresh = new CssSelectorParser().ParseSelector(text);
+
+                    Assert.AreEqual(fresh?.Text, reused?.Text, text);
+                    Assert.AreEqual(fresh?.Specificity, reused?.Specificity, text);
+                }
+            }
+        }
+
+        [Test]
+        public void ParseSelector_FromManyThreadsOnOneParser_ParsesEverySelector()
+        {
+            var parser = new CssSelectorParser();
+            var texts = new String[2000];
+
+            for (var i = 0; i < texts.Length; i++)
+            {
+                texts[i] = ReuseSelectors[i % ReuseSelectors.Length].Replace("div", "div.n" + i);
+            }
+
+            var results = new String[texts.Length];
+            Parallel.For(0, texts.Length, i => results[i] = parser.ParseSelector(texts[i])?.Text);
+
+            for (var i = 0; i < texts.Length; i++)
+            {
+                Assert.AreEqual(new CssSelectorParser().ParseSelector(texts[i])?.Text, results[i], texts[i]);
+            }
+        }
+
+        [TestCase("a :is(b:has(c))", true)]
+        [TestCase("a :not(:is(:has(c)))", true)]
+        [TestCase("a :nth-child(2n of :has(c))", true)]
+        [TestCase("a :is(b, c):hover", false)]
+        [TestCase("a :not(.has):first-child", false)]
+        [TestCase("a [title=':has(c)']", false)]
+        public void ParseSelector_ComplexSelector_KnowsWhetherItContainsHas(String text, Boolean expected)
+        {
+            var selector = new CssSelectorParser().ParseSelector(text) as ComplexSelector;
+
+            Assert.NotNull(selector);
+            Assert.AreEqual(expected, selector!.ContainsHas);
+        }
+
+        [TestCase("div:has(:scope ~ p)")]
+        [TestCase("div:has(:scope.x ~ p)")]
+        public void ParseSelector_HasWithScopeInArgument_ReachesFollowingSiblings(String text)
+        {
+            // Only an argument that mentions :scope can reach outside the subtree of the anchor
+            var document = "<div class=x></div><p></p>".ToHtmlDocument();
+
+            Assert.AreEqual(1, document.QuerySelectorAll(text).Length);
         }
     }
 }

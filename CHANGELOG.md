@@ -3,6 +3,7 @@
 Released on TBD.
 
 - Improved source generator for registration creation
+- Improved performance of parsing CSS selectors (pseudo-classes and `:has()`)
 - Fixed a script starting once it has any parent instead of once it is in the document
 
 # 1.11.2

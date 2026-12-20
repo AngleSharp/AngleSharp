@@ -14,7 +14,10 @@ namespace AngleSharp.Css.Dom
     {
         #region Fields
 
-        private readonly List<CombinatorSelector> _combinators;
+        // Exactly one part per compound, the last with no combinator. CssSelectorConstructor
+        // collects them in a buffer of its own and hands over the finished array, where a List
+        // cost an object and spare capacity per selector.
+        private readonly CombinatorSelector[] _combinators;
 
         private Priority? _specificity;
 
@@ -22,18 +25,28 @@ namespace AngleSharp.Css.Dom
 
         #region ctor
 
-        public ComplexSelector()
+        /// <summary>
+        /// Creates a complex selector of the given parts, taking over the array.
+        /// </summary>
+        public ComplexSelector(CombinatorSelector[] combinators)
         {
-            _combinators = [];
+            _combinators = combinators;
+
+            for (var i = 0; i < combinators.Length; i++)
+            {
+                if (combinators[i].ContainsHas)
+                {
+                    ContainsHas = true;
+                    break;
+                }
+            }
         }
 
         #endregion
 
         #region Properties
 
-        // Cached once assembled: AppendSelector/ConcludeSelector are the only mutators, both stop
-        // taking effect once IsReady is set, and both clear this so a read can never be taken
-        // before the combinator chain is complete.
+        // Cached on first read: the chain is complete from construction on.
         public Priority Specificity
         {
             get
@@ -41,7 +54,7 @@ namespace AngleSharp.Css.Dom
                 if (_specificity is null)
                 {
                     var sum = new Priority();
-                    var n = _combinators.Count;
+                    var n = _combinators.Length;
 
                     for (var i = 0; i < n; i++)
                     {
@@ -59,12 +72,12 @@ namespace AngleSharp.Css.Dom
         {
             get
             {
-                var parts = new String[2 * _combinators.Count + 1];
+                var parts = new String[2 * _combinators.Length + 1];
 
-                if (_combinators.Count > 0)
+                if (_combinators.Length > 0)
                 {
                     var l = 0;
-                    var n = _combinators.Count - 1;
+                    var n = _combinators.Length - 1;
 
                     for (var i = 0; i < n; i++)
                     {
@@ -79,22 +92,12 @@ namespace AngleSharp.Css.Dom
             }
         }
 
-        public Int32 Length => _combinators.Count;
+        public Int32 Length => _combinators.Length;
 
         /// <summary>
         /// Gets if any part of the selector contains a :has().
         /// </summary>
-        public Boolean ContainsHas
-        {
-            get;
-            private set;
-        }
-
-        public Boolean IsReady
-        {
-            get;
-            private set;
-        }
+        public Boolean ContainsHas { get; }
 
         #endregion
 
@@ -103,13 +106,13 @@ namespace AngleSharp.Css.Dom
         public void Accept(ISelectorVisitor visitor)
         {
             var selectors = _combinators.Select(m => m.Selector);
-            var symbols = _combinators.Take(_combinators.Count - 1).Select(m => m.Delimiter!);
+            var symbols = _combinators.Take(_combinators.Length - 1).Select(m => m.Delimiter!);
             visitor.Combinator(selectors, symbols);
         }
 
         public Boolean Match(IElement element, IElement? scope)
         {
-            var last = _combinators.Count - 1;
+            var last = _combinators.Length - 1;
             var part = _combinators[last];
 
             if (last == 0)
@@ -130,47 +133,6 @@ namespace AngleSharp.Css.Dom
         public ISelector GetSelector(Int32 index) => _combinators[index].Selector;
 
         public CssCombinatorKind GetKind(Int32 index) => _combinators[index].Kind;
-
-        public void ConcludeSelector(ISelector selector)
-        {
-            if (!IsReady)
-            {
-                _combinators.Add(new CombinatorSelector
-                {
-                    Selector = selector,
-                    Kind = CssCombinatorKind.None,
-                    Delimiter = null,
-                    ContainsHas = HasSelector.IsContainedIn(selector),
-                });
-                IsReady = true;
-                _specificity = null;
-
-                for (var i = 0; i < _combinators.Count; i++)
-                {
-                    if (_combinators[i].ContainsHas)
-                    {
-                        ContainsHas = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        public void AppendSelector(ISelector selector, CssCombinator combinator)
-        {
-            if (!IsReady)
-            {
-                var changed = combinator.Change(selector);
-                _combinators.Add(new CombinatorSelector
-                {
-                    Selector = changed,
-                    Kind = combinator.Kind,
-                    Delimiter = combinator.Delimiter,
-                    ContainsHas = HasSelector.IsContainedIn(changed),
-                });
-                _specificity = null;
-            }
-        }
 
         #endregion
 
@@ -209,12 +171,38 @@ namespace AngleSharp.Css.Dom
 
         #region Nested Structure
 
-        private struct CombinatorSelector
+        internal struct CombinatorSelector
         {
             public String? Delimiter;
             public CssCombinatorKind Kind;
             public ISelector Selector;
             public Boolean ContainsHas;
+
+            /// <summary>
+            /// Creates the part for a compound followed by the given combinator.
+            /// </summary>
+            public static CombinatorSelector Create(ISelector selector, CssCombinator combinator)
+            {
+                var changed = combinator.Change(selector);
+                return new CombinatorSelector
+                {
+                    Selector = changed,
+                    Kind = combinator.Kind,
+                    Delimiter = combinator.Delimiter,
+                    ContainsHas = HasSelector.IsContainedIn(changed),
+                };
+            }
+
+            /// <summary>
+            /// Creates the last part, which no combinator follows.
+            /// </summary>
+            public static CombinatorSelector CreateLast(ISelector selector) => new()
+            {
+                Selector = selector,
+                Kind = CssCombinatorKind.None,
+                Delimiter = null,
+                ContainsHas = HasSelector.IsContainedIn(selector),
+            };
         }
 
         #endregion

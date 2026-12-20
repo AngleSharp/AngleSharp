@@ -76,6 +76,16 @@ namespace AngleSharp.Css.Dom
 
         public String Text => PseudoClassNames.Separator + PseudoClass;
 
+        /// <summary>
+        /// Gets the selector argument of a functional pseudo-class, if any.
+        /// </summary>
+        internal ISelector? Argument => _argument;
+
+        /// <summary>
+        /// Gets the text without the leading colon; only free for a pseudo-class without argument.
+        /// </summary>
+        internal String Code => PseudoClass;
+
         public void Accept(ISelectorVisitor visitor) => visitor.PseudoClass(PseudoClass);
 
         public Boolean Match(IElement element, IElement? scope) => _actionWithScope?.Invoke(element, scope) ?? _action.Invoke(element);

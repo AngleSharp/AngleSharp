@@ -26,9 +26,18 @@ namespace AngleSharp.Css.Dom
             _argument = argument;
             _negate = negate;
             Specificity = specificity;
+            ContainsHas = HasSelector.IsContainedIn(argument);
         }
 
         public Priority Specificity { get; }
+
+        internal ISelector Argument => _argument;
+
+        /// <summary>
+        /// Gets if the argument contains a :has(), decided once here so that the functions
+        /// enclosing this one do not walk the argument again.
+        /// </summary>
+        internal Boolean ContainsHas { get; }
 
         public String Text => PseudoClassNames.Separator + Code;
 

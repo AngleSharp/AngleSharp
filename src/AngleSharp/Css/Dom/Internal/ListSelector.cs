@@ -10,13 +10,20 @@ namespace AngleSharp.Css.Dom
     /// </summary>
     sealed class ListSelector : Selectors, ISelector, IMultiSelector
     {
-        // Lazily built, specificity-descending copy of _selectors, dropped by Invalidate()
-        // whenever the list changes. GetMatchingSelector used to re-sort on every single call -
+        // Lazily built, specificity-descending copy of _selectors. GetMatchingSelector used to re-sort on every single call -
         // allocating an ordered enumerable, its buffer and a key array each time, on top of an
         // O(n) specificity recompute per key - even though the list is immutable once parsed.
         // Mirrors the precedent in AngleSharp.Css's CssStyleRule.ISelectorVisitor.List, which
         // sorts its own selector list once for the same reason.
         private ISelector[]? _sortedBySpecificity;
+
+        /// <summary>
+        /// Creates a selector list of the given selectors, taking over the array.
+        /// </summary>
+        public ListSelector(ISelector[] selectors)
+            : base(selectors)
+        {
+        }
 
         public void Accept(ISelectorVisitor visitor)
         {
@@ -25,7 +32,7 @@ namespace AngleSharp.Css.Dom
 
         public Boolean Match(IElement element, IElement? scope)
         {
-            for (var i = 0; i < _selectors.Count; i++)
+            for (var i = 0; i < _selectors.Length; i++)
             {
                 if (_selectors[i].Match(element, scope))
                 {
@@ -53,17 +60,11 @@ namespace AngleSharp.Css.Dom
             return null;
         }
 
-        protected override void Invalidate()
-        {
-            base.Invalidate();
-            _sortedBySpecificity = null;
-        }
-
         protected override String Stringify()
         {
-            var parts = new String[_selectors.Count];
+            var parts = new String[_selectors.Length];
 
-            for (var i = 0; i < _selectors.Count; i++)
+            for (var i = 0; i < _selectors.Length; i++)
             {
                 parts[i] = _selectors[i].Text;
             }
@@ -75,7 +76,7 @@ namespace AngleSharp.Css.Dom
         {
             var max = Priority.Zero;
 
-            for (var i = 0; i < _selectors.Count; i++)
+            for (var i = 0; i < _selectors.Length; i++)
             {
                 var value = _selectors[i].Specificity;
 
