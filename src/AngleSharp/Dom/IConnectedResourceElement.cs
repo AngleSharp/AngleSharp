@@ -1,8 +1,8 @@
 namespace AngleSharp.Dom
 {
     /// <summary>
-    /// An element that fetches its resource only while it is in a document (as an iframe,
-    /// an object or an embed does), which gets told once it got there.
+    /// An element that fetches its resource or runs only while it is in a document (as an iframe,
+    /// an object, an embed or a script does), which gets told once it got there.
     /// </summary>
     interface IConnectedResourceElement
     {
