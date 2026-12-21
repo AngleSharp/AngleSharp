@@ -7,12 +7,22 @@ namespace AngleSharp.Dom
     /// </summary>
     sealed class ProcessingInstruction : CharacterData, IProcessingInstruction
     {
+        private readonly String _name;
+
         #region ctor
 
         internal ProcessingInstruction(Document owner, String name)
-            : base(owner, name, NodeType.ProcessingInstruction)
+            : base(owner, NodeType.ProcessingInstruction)
         {
+            _name = name ?? String.Empty;
         }
+
+        #endregion
+
+        #region Name
+
+        /// <inheritdoc />
+        public override String NodeName => _name;
 
         #endregion
 

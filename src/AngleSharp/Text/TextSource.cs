@@ -4,6 +4,7 @@ namespace AngleSharp.Text
 {
     using AngleSharp.Common;
     using System;
+    using System.Buffers;
     using System.IO;
     using System.Text;
     using System.Threading;
@@ -14,8 +15,12 @@ namespace AngleSharp.Text
     /// </summary>
     public sealed class TextSource : ITextSource
     {
-        private readonly WritableTextSource _writableSource;
-        private readonly IReadOnlyTextSource _readOnlyTextSource;
+        // Not readonly: a stream nothing has read from yet can still be read whole, see
+        // ReadStreamToEnd, and the source then goes on with its bytes.
+        private WritableTextSource _writableSource;
+        private IReadOnlyTextSource _readOnlyTextSource;
+
+        private const Int32 InitialStreamBufferSize = 16384;
 
         /// <summary>
         /// Creates a new text source from a string. No underlying stream will
@@ -212,6 +217,143 @@ namespace AngleSharp.Text
         /// Disposes the text source by freeing the underlying stream, if any.
         /// </summary>
         public void Dispose() => _readOnlyTextSource.Dispose();
+
+        /// <summary>
+        /// Reads a stream nothing has read from yet to its end, and goes on with the bytes in
+        /// one block, which a tokenizer reads in bulk like a string - a stream is otherwise read
+        /// and copied in small parts. Only for a parse that nothing writes into (no scripting,
+        /// so no document.write), as the source is read-only afterwards.
+        /// </summary>
+        internal void ReadStreamToEnd()
+        {
+            if (_writableSource?.UnreadStream is { } stream)
+            {
+                var buffer = ArrayPool<Byte>.Shared.Rent(GetInitialSize(stream));
+                var length = 0;
+
+                try
+                {
+                    while (true)
+                    {
+                        if (length == buffer.Length)
+                        {
+                            buffer = Grow(buffer, length);
+                        }
+
+                        var read = stream.Read(buffer, length, buffer.Length - length);
+
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        length += read;
+                    }
+                }
+                catch
+                {
+                    ArrayPool<Byte>.Shared.Return(buffer);
+                    throw;
+                }
+
+                ContinueWithBytes(buffer, length);
+            }
+        }
+
+        /// <summary>
+        /// Reads a stream nothing has read from yet to its end, see <see cref="ReadStreamToEnd"/>.
+        /// </summary>
+        internal async Task ReadStreamToEndAsync(CancellationToken cancellationToken)
+        {
+            if (_writableSource?.UnreadStream is { } stream)
+            {
+                var buffer = ArrayPool<Byte>.Shared.Rent(GetInitialSize(stream));
+                var length = 0;
+
+                try
+                {
+                    while (true)
+                    {
+                        if (length == buffer.Length)
+                        {
+                            buffer = Grow(buffer, length);
+                        }
+
+                        var read = await stream.ReadAsync(buffer, length, buffer.Length - length, cancellationToken).ConfigureAwait(false);
+
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        length += read;
+                    }
+                }
+                catch
+                {
+                    ArrayPool<Byte>.Shared.Return(buffer);
+                    throw;
+                }
+
+                ContinueWithBytes(buffer, length);
+            }
+        }
+
+        /// <summary>
+        /// Returns the bytes <see cref="ReadStreamToEnd"/> read to their pool, once the parse is
+        /// over and no encoding declaration can come any more.
+        /// </summary>
+        internal void ReleaseStreamBytes() => (_readOnlyTextSource as ReadOnlyByteTextSource)?.ReleaseBytes();
+
+        private void ContinueWithBytes(Byte[] buffer, Int32 length)
+        {
+            ReadOnlyByteTextSource source;
+
+            try
+            {
+                source = new ReadOnlyByteTextSource(
+                    buffer,
+                    length,
+                    _writableSource.CurrentEncoding,
+                    _writableSource.IsEncodingCertain,
+                    _writableSource.DetectsByteOrderMark);
+            }
+            catch
+            {
+                ArrayPool<Byte>.Shared.Return(buffer);
+                throw;
+            }
+
+            // Gives back its builder; the stream belongs to the caller, as before
+            _writableSource.Dispose();
+            _writableSource = null;
+            _readOnlyTextSource = source;
+        }
+
+        // A seekable stream says how much is left; one more byte lets the last read see the end
+        // without growing the buffer.
+        private static Int32 GetInitialSize(Stream stream)
+        {
+            if (stream.CanSeek)
+            {
+                var remaining = stream.Length - stream.Position;
+
+                if (remaining >= 0 && remaining < Int32.MaxValue)
+                {
+                    return (Int32)remaining + 1;
+                }
+            }
+
+            return InitialStreamBufferSize;
+        }
+
+        private static Byte[] Grow(Byte[] buffer, Int32 length)
+        {
+            var larger = ArrayPool<Byte>.Shared.Rent(checked(buffer.Length * 2));
+            Array.Copy(buffer, larger, length);
+            ArrayPool<Byte>.Shared.Return(buffer);
+            return larger;
+        }
 
         /// <summary>
         /// Gets underlying text source.

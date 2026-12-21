@@ -17,8 +17,10 @@ using Common;
 /// </remarks>
 public sealed class ReadOnlyByteTextSource : IReadOnlyTextSource
 {
-    private readonly ReadOnlyMemory<Byte> _bytes;
+    private ReadOnlyMemory<Byte> _bytes;
     private readonly Int32 _preambleLength;
+    // The rented array behind _bytes when the source read them from a stream itself
+    private Byte[]? _ownedBytes;
 
     private Char[] _chars;
     private Int32 _charLength;
@@ -62,6 +64,38 @@ public sealed class ReadOnlyByteTextSource : IReadOnlyTextSource
         _chars = Decode(encoding, out _charLength);
     }
 
+    /// <summary>
+    /// Creates a byte source over bytes rented from <see cref="ArrayPool{T}.Shared"/>, which it
+    /// returns once they are no longer needed, see <see cref="ReleaseBytes"/>.
+    /// </summary>
+    /// <param name="bytes">The rented array.</param>
+    /// <param name="length">The number of bytes in it.</param>
+    /// <param name="encoding">The encoding to start with.</param>
+    /// <param name="encodingIsCertain">
+    /// True if the encoding can no longer change, otherwise an encoding declaration may still
+    /// change it.
+    /// </param>
+    /// <param name="detectByteOrderMark">True if a byte order mark overrides the encoding.</param>
+    internal ReadOnlyByteTextSource(Byte[] bytes, Int32 length, Encoding encoding, Boolean encodingIsCertain, Boolean detectByteOrderMark)
+    {
+        _ownedBytes = bytes;
+        _bytes = new ReadOnlyMemory<Byte>(bytes, 0, length);
+
+        if (detectByteOrderMark && ByteOrderMark.TryDetect(_bytes.Span, out var detected, out var preambleLength))
+        {
+            _encoding = detected;
+            _preambleLength = preambleLength;
+            _encodingCertain = true;
+        }
+        else
+        {
+            _encoding = encoding ?? TextEncoding.Utf8;
+            _encodingCertain = encodingIsCertain;
+        }
+
+        _chars = Decode(_encoding, out _charLength);
+    }
+
     /// <inheritdoc />
     public String Text => _text ??= new String(_chars, 0, _charLength);
 
@@ -84,6 +118,12 @@ public sealed class ReadOnlyByteTextSource : IReadOnlyTextSource
 
     /// <inheritdoc />
     public Char this[Int32 index] => _chars[index];
+
+    /// <summary>
+    /// Gets the decoded characters, valid up to <see cref="Length"/>. Changing the encoding
+    /// replaces the array, so it must not be kept.
+    /// </summary>
+    internal Char[] Chars => _chars;
 
     /// <inheritdoc />
     public Char ReadCharacter()
@@ -141,9 +181,27 @@ public sealed class ReadOnlyByteTextSource : IReadOnlyTextSource
         return true;
     }
 
+    /// <summary>
+    /// Returns bytes the source read from a stream itself to their pool, once the parse is
+    /// over: they are only kept to decode the text again for an encoding declaration, and
+    /// with them goes the last chance of one.
+    /// </summary>
+    internal void ReleaseBytes()
+    {
+        if (_ownedBytes is { } bytes)
+        {
+            _ownedBytes = null;
+            _bytes = default;
+            _encodingCertain = true;
+            ArrayPool<Byte>.Shared.Return(bytes);
+        }
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
+        ReleaseBytes();
+
         if (_chars is null)
         {
             return;

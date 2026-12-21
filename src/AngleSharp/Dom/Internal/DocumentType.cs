@@ -8,17 +8,27 @@ namespace AngleSharp.Dom
     /// </summary>
     sealed class DocumentType : Node, IDocumentType
     {
+        private readonly String _name;
+
         #region ctor
 
         /// <summary>
         /// Creates a new document type node.
         /// </summary>
         internal DocumentType(Document owner, String name)
-            : base(owner, name, NodeType.DocumentType)
+            : base(owner, NodeType.DocumentType)
         {
+            _name = name ?? String.Empty;
             PublicIdentifier = String.Empty;
             SystemIdentifier = String.Empty;
         }
+
+        #endregion
+
+        #region Name
+
+        /// <inheritdoc />
+        public override String NodeName => _name;
 
         #endregion
 

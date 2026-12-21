@@ -11,6 +11,7 @@ namespace AngleSharp.Dom
     {
         #region Fields
 
+        private readonly String _name;
         private String? _publicId;
         private String? _systemId;
         private String? _notationName;
@@ -35,9 +36,17 @@ namespace AngleSharp.Dom
         /// Creates a new entity node.
         /// </summary>
         public Entity(Document owner, String name)
-            : base(owner, name, NodeType.Entity)
+            : base(owner, NodeType.Entity)
         {
+            _name = name ?? String.Empty;
         }
+
+        #endregion
+
+        #region Name
+
+        /// <inheritdoc />
+        public override String NodeName => _name;
 
         #endregion
 

@@ -57,6 +57,7 @@ namespace AngleSharp.Generators
 
             Catalog(compilation.Assembly, true);
             CollectInstantiations();
+            ReportUnnamed();
         }
 
         public Compilation Compilation { get; }
@@ -91,6 +92,35 @@ namespace AngleSharp.Generators
 
         public void Unresolved(ISymbol source, String name) =>
             _report(Diagnostic.Create(Diagnostics.Unresolved, GetLocation(source), source.Name, name));
+
+        /// <summary>
+        /// Reports the own types that declare DOM members but are neither named themselves nor
+        /// build on a named type, so the registration has nothing to declare them as.
+        /// </summary>
+        private void ReportUnnamed()
+        {
+            //  an unnamed base of a named type (IValidation) gives its members to that type
+            var bases = new HashSet<ISymbol>(_definitions.Keys.OfType<INamedTypeSymbol>().SelectMany(GetTree).Select(m => m.OriginalDefinition), SymbolEqualityComparer.Default);
+
+            foreach (var type in _unnamed)
+            {
+                if (!bases.Contains(type.OriginalDefinition) && !IsInputDictionary(type) && Canonicalize(type) == null)
+                {
+                    _report(Diagnostic.Create(Diagnostics.Unnamed, GetLocation(type), type.ToDisplayString()));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets if the type is a WebIDL dictionary scripts only pass in (ScrollToOptions): engines
+        /// fill a new one from a plain object through its settable DOM properties, which needs no
+        /// registration. The rule is the one of AngleSharp.Js (TryCreateDictionary).
+        /// </summary>
+        private static Boolean IsInputDictionary(INamedTypeSymbol type) =>
+            type.TypeKind == TypeKind.Class && !type.IsAbstract &&
+            type.InstanceConstructors.Any(m => m.Parameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public) &&
+            type.GetMembers().Where(m => GetDomNames(m).Count > 0).All(m =>
+                m is IPropertySymbol property && !property.IsStatic && property.SetMethod != null && property.SetMethod.DeclaredAccessibility == Accessibility.Public);
 
         private Location? GetLocation(ISymbol symbol)
         {
@@ -180,6 +210,13 @@ namespace AngleSharp.Generators
 
                 if (names.Count == 0)
                 {
+                    //  types added to the DOM of others (DomExposed) need no name of their own
+                    if (own && !type.IsStatic && (type.TypeKind == TypeKind.Class || type.TypeKind == TypeKind.Interface) &&
+                        !Has(type, Names.DomExposed) && type.GetMembers().Any(m => GetDomNames(m).Count > 0))
+                    {
+                        _unnamed.Add(type);
+                    }
+
                     continue;
                 }
 
@@ -266,6 +303,8 @@ namespace AngleSharp.Generators
         }
 
         private readonly List<DomType> _variants = new List<DomType>();
+
+        private readonly List<INamedTypeSymbol> _unnamed = new List<INamedTypeSymbol>();
 
         private static IEnumerable<INamedTypeSymbol> GetAllTypes(INamespaceSymbol ns)
         {

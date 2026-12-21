@@ -130,7 +130,7 @@ namespace AngleSharp.Html
 
                 temp.Append(element.LocalName);
 
-                foreach (var attribute in element.Attributes)
+                foreach (var attribute in element.PeekAttributes())
                 {
                     if (ShouldKeep(element, attribute))
                     {
@@ -215,7 +215,7 @@ namespace AngleSharp.Html
 
         private Boolean CanBeRemoved(IElement element) =>
             !ShouldKeepStandardElements &&
-            element.Attributes.Length == 0 &&
+            element.PeekAttributes().Length == 0 &&
             element.LocalName.IsOneOf(TagNames.Html, TagNames.Head, TagNames.Body);
 
         private Boolean CanBeSkipped(IElement element) =>

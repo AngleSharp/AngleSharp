@@ -9,6 +9,7 @@ namespace AngleSharp.Core.Tests.Html
     using NUnit.Framework;
     using System;
     using System.Collections.Generic;
+    using System.IO;
     using System.Text;
 
     /// <summary>
@@ -46,7 +47,19 @@ namespace AngleSharp.Core.Tests.Html
             "<", "</", "<a", "<a ", "<a b", "<a b=", "<a b='c", "<a b=\"c", "<a b=c", "<a b='c'", "<a/", "<!--", "<!-- a", "&", "&am", "a\r", "<a b\r", "<A\r\n",
         ];
 
+        // U+FFFF, the character the tokenizer takes for the end of the file, in every kind of
+        // run. Named with escapes: a test whose name holds one is dropped by the test host.
+        private static readonly TestCaseData[] NonCharacterSources = Array.ConvertAll(
+            new[]
+            {
+                "\uffff<p>\uffff a\uffff</p>\uffff<a\uffffb c\uffff=\uffff d='\uffff' e=\"x\uffff\">\r\n\uffff</a\uffffb>",
+                "<!--\uffff-\uffff--><script>\uffff<\uffff</script><style>\uffff</style><title>\uffff</title><plaintext>\uffff",
+                "\uffff", "a\uffff", "<\uffff", "<a \uffff", "&\uffff", "\r\uffff", "\uffff\uffff",
+            },
+            html => new TestCaseData(html).SetArgDisplayNames(Escape(html)));
+
         [TestCaseSource(nameof(Sources))]
+        [TestCaseSource(nameof(NonCharacterSources))]
         public void TokensDoNotDependOnHowTheSourceIsRead(String html)
         {
             var expected = Tokenize(new TextSource(html));
@@ -54,9 +67,11 @@ namespace AngleSharp.Core.Tests.Html
             Assert.AreEqual(expected, Tokenize(new TextSource(new ReadOnlyMemoryTextSource(html.AsMemory()))), "from memory");
             Assert.AreEqual(expected, Tokenize(new TextSource(new ReadOnlyMemoryTextSource(Padded(html)))), "from a slice");
             Assert.AreEqual(expected, Tokenize(new TextSource(new CharArrayTextSource(html.ToCharArray(), html.Length))), "from an array");
+            Assert.AreEqual(expected, Tokenize(new TextSource(new ReadOnlyByteTextSource(Encoding.UTF8.GetBytes(html)))), "from bytes");
         }
 
         [TestCaseSource(nameof(Sources))]
+        [TestCaseSource(nameof(NonCharacterSources))]
         public void TreeDoesNotDependOnHowTheSourceIsRead(String html)
         {
             var expected = Parse(parser => parser.ParseDocument(new TextSource(html)));
@@ -64,6 +79,61 @@ namespace AngleSharp.Core.Tests.Html
             Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(html)), "from a string");
             Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(html.AsMemory())), "from memory");
             Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(html.ToCharArray(), html.Length)), "from an array");
+            Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(new ReadOnlyMemory<Byte>(Encoding.UTF8.GetBytes(html)))), "from bytes");
+            Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(new MemoryStream(Encoding.UTF8.GetBytes(html)))), "from a stream");
+            Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(new TrickleStream(Encoding.UTF8.GetBytes(html)))), "from a stream of unknown length");
+            Assert.AreEqual(expected, Parse(parser => parser.ParseDocumentAsync(new TrickleStream(Encoding.UTF8.GetBytes(html))).Result), "from a stream, asynchronously");
+        }
+
+        [Test]
+        public void StreamOfUnknownLengthIsReadWhole()
+        {
+            // Long enough to outgrow the first buffer the stream is read into several times
+            var html = "<p class=a>" + new String('x', 100000) + "</p><p>\u00e9\u00e8</p>";
+            var expected = Parse(parser => parser.ParseDocument(new TextSource(html)));
+
+            Assert.AreEqual(expected, Parse(parser => parser.ParseDocument(new TrickleStream(Encoding.UTF8.GetBytes(html)))));
+        }
+
+        [Test]
+        public void HeadOfStreamIsParsedWithoutReadingItWhole()
+        {
+            var html = "<head><title>a</title></head><body>" + new String('x', 100000) + "</body>";
+            var stream = new MemoryStream(Encoding.UTF8.GetBytes(html));
+            var head = new HtmlParser().ParseHead(stream);
+
+            Assert.AreEqual("a", head.TextContent);
+            Assert.Less(stream.Position, stream.Length);
+        }
+
+        [Test]
+        public void NonCharacterIsReplacedInsteadOfEndingTheInput()
+        {
+            // U+FFFF is the end of the file to the tokenizer, so one in the input comes out as
+            // U+FFFD - as it always has from a stream; from anything else, the parse stopped at
+            // the first one that was not in a run read in bulk, i.e., right after a ">"
+            var html = "<p id=a>\uffff</p><p id=b title=\"\uffff\">x\uffffy</p><p id=c></p>";
+            var bytes = Encoding.UTF8.GetBytes(html);
+            var inputs = new (String, Func<HtmlParser, IDocument>)[]
+            {
+                ("string", parser => parser.ParseDocument(html)),
+                ("memory", parser => parser.ParseDocument(html.AsMemory())),
+                ("array", parser => parser.ParseDocument(html.ToCharArray(), html.Length)),
+                ("text source", parser => parser.ParseDocument(new TextSource(html))),
+                ("bytes", parser => parser.ParseDocument(new ReadOnlyMemory<Byte>(bytes))),
+                ("stream", parser => parser.ParseDocument(new MemoryStream(bytes))),
+                ("streaming", parser => parser.ParseDocumentAsync(new MemoryStream(bytes), HtmlStreamSourceMode.Streaming, Encoding.UTF8).Result),
+            };
+
+            foreach (var (name, parse) in inputs)
+            {
+                var document = parse(new HtmlParser());
+
+                Assert.AreEqual("\ufffd", document.GetElementById("a").TextContent, name);
+                Assert.AreEqual("\ufffd", document.GetElementById("b").GetAttribute("title"), name);
+                Assert.AreEqual("x\ufffdy", document.GetElementById("b").TextContent, name);
+                Assert.IsNotNull(document.GetElementById("c"), name);
+            }
         }
 
         [Test]
@@ -127,6 +197,26 @@ namespace AngleSharp.Core.Tests.Html
             Assert.AreEqual(run, document.Body.LastElementChild.GetAttribute(run));
         }
 
+        /// <summary>
+        /// A stream that cannot seek and hands out a few bytes at a time, as one off the network
+        /// does - splitting characters between reads.
+        /// </summary>
+        private sealed class TrickleStream(Byte[] bytes) : Stream
+        {
+            private readonly MemoryStream _inner = new(bytes);
+
+            public override Boolean CanRead => true;
+            public override Boolean CanSeek => false;
+            public override Boolean CanWrite => false;
+            public override Int64 Length => throw new NotSupportedException();
+            public override Int64 Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override Int32 Read(Byte[] buffer, Int32 offset, Int32 count) => _inner.Read(buffer, offset, Math.Min(count, 7));
+            public override Int64 Seek(Int64 offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(Int64 value) => throw new NotSupportedException();
+            public override void Write(Byte[] buffer, Int32 offset, Int32 count) => throw new NotSupportedException();
+        }
+
         private static ReadOnlyMemory<Char> Padded(String html)
         {
             // A slice that neither starts at the beginning of its array nor ends at its end.
@@ -159,7 +249,7 @@ namespace AngleSharp.Core.Tests.Html
 
                 if (token.Type == HtmlTokenType.EndOfFile)
                 {
-                    return sb.ToString();
+                    return Escape(sb.ToString());
                 }
             }
         }
@@ -170,7 +260,27 @@ namespace AngleSharp.Core.Tests.Html
             var parser = new HtmlParser(options);
             parser.Error += (_, ev) => errors.Add(ev is HtmlErrorEvent error ? $"{error.Code} @{error.Position}" : ev.Type);
             var document = parse(parser);
-            return document.ToHtml() + "\n" + String.Join("\n", errors);
+            return Escape(document.ToHtml() + "\n" + String.Join("\n", errors));
+        }
+
+        // A comparison of strings may take U+FFFF and U+FFFD for equal - not of their escapes
+        private static String Escape(String text)
+        {
+            var sb = new StringBuilder(text.Length);
+
+            foreach (var c in text)
+            {
+                if (c < 128)
+                {
+                    sb.Append(c);
+                }
+                else
+                {
+                    sb.Append("\\u").Append(((Int32)c).ToString("x4"));
+                }
+            }
+
+            return sb.ToString();
         }
     }
 }

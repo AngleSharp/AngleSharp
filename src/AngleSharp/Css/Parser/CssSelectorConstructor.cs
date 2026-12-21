@@ -91,9 +91,20 @@ namespace AngleSharp.Css.Parser
         private readonly IPseudoClassSelectorFactory _pseudoClassSelector = pseudoClassSelector;
 
         private State _state = State.Data;
+        // The first simple selector of the compound being read; the rest are in _compound
         private ISelector? _temp;
-        private ListSelector? _group;
-        private ComplexSelector? _complex;
+        // The parts of the selector being read, collected here and copied into an exactly sized
+        // array once complete: the simple selectors after _temp, the compounds before it with
+        // their combinators, and the complete selectors before a comma. The buffers stay with
+        // the constructor, which CssSelectorParser and CreateChild reuse.
+        private ISelector[] _compound = [];
+        private Int32 _compoundCount;
+        private ComplexSelector.CombinatorSelector[] _chain = [];
+        private Int32 _chainCount;
+        private ISelector[] _list = [];
+        private Int32 _listCount;
+        // The constructor for the function open at this level, kept for the next one
+        private CssSelectorConstructor? _child;
         private String? _attrName;
         private String? _attrValue;
         private AttributeSelectorCaseSensitivity _attrCaseSensitivity = AttributeSelectorCaseSensitivity.Auto;
@@ -138,6 +149,18 @@ namespace AngleSharp.Css.Parser
 
         #region Methods
 
+        /// <summary>
+        /// Parses the given selector text, leaving the constructor ready for the next one.
+        /// </summary>
+        public ISelector? Parse(String selectorText)
+        {
+            _tokenizer.Reset(selectorText);
+            var selector = Parse();
+            Release();
+            _tokenizer.Reset(String.Empty);
+            return selector;
+        }
+
         public ISelector? Parse()
         {
             var token = _tokenizer.Get();
@@ -155,29 +178,26 @@ namespace AngleSharp.Css.Parser
         {
             if (IsValid)
             {
-                if (_complex is not null)
+                var current = _temp is not null ? TakeComplex() : null;
+
+                if (_listCount == 0)
                 {
-                    _complex.ConcludeSelector(_temp!);
-                    _temp = _complex;
-                    _complex = null;
+                    return current ?? (_forgiving ? new ListSelector([]) : AllSelector.Instance);
+                }
+                else if (current is null && _listCount == 1)
+                {
+                    var single = _list[0];
+                    _list[0] = null!;
+                    _listCount = 0;
+                    return single;
                 }
 
-                if (_group is null || _group.Length == 0)
+                if (current is not null)
                 {
-                    return _temp ?? (_forgiving ? new ListSelector() : AllSelector.Instance);
-                }
-                else if (_temp is null && _group.Length == 1)
-                {
-                    return _group[0];
+                    Push(ref _list, ref _listCount, current);
                 }
 
-                if (_temp is not null)
-                {
-                    _group.Add(_temp);
-                    _temp = null;
-                }
-
-                return _group;
+                return new ListSelector(Take(_list, ref _listCount));
             }
 
             return null;
@@ -506,20 +526,7 @@ namespace AngleSharp.Css.Parser
         {
             if (_temp is not null)
             {
-                _group ??= [];
-
-                if (_complex is not null)
-                {
-                    _complex.ConcludeSelector(_temp);
-                    _group.Add(_complex);
-                    _complex = null;
-                }
-                else
-                {
-                    _group.Add(_temp);
-                }
-
-                _temp = null;
+                Push(ref _list, ref _listCount, TakeComplex());
             }
         }
 
@@ -529,20 +536,12 @@ namespace AngleSharp.Css.Parser
             {
                 if (_combinator is null)
                 {
-                    if (_temp is not CompoundSelector compound)
-                    {
-                        compound = [_temp];
-                    }
-
-                    compound.Add(selector);
-                    _temp = compound;
+                    Push(ref _compound, ref _compoundCount, selector);
                 }
                 else
                 {
-                    _complex ??= new ComplexSelector();
-
                     var combinator = GetCombinator();
-                    _complex.AppendSelector(_temp, combinator);
+                    Push(ref _chain, ref _chainCount, ComplexSelector.CombinatorSelector.Create(TakeCompound(), combinator));
                     _temp = selector;
                 }
             }
@@ -551,6 +550,63 @@ namespace AngleSharp.Css.Parser
                 ClearCombinators();
                 _temp = selector;
             }
+        }
+
+        /// <summary>
+        /// Takes the compound being read, a lone simple selector as it is.
+        /// </summary>
+        private ISelector TakeCompound()
+        {
+            var first = _temp!;
+            _temp = null;
+
+            if (_compoundCount == 0)
+            {
+                return first;
+            }
+
+            var selectors = new ISelector[_compoundCount + 1];
+            selectors[0] = first;
+            Array.Copy(_compound, 0, selectors, 1, _compoundCount);
+            Array.Clear(_compound, 0, _compoundCount);
+            _compoundCount = 0;
+            return new CompoundSelector(selectors);
+        }
+
+        /// <summary>
+        /// Takes the complex selector being read, a lone compound as it is.
+        /// </summary>
+        private ISelector TakeComplex()
+        {
+            var last = TakeCompound();
+
+            if (_chainCount == 0)
+            {
+                return last;
+            }
+
+            Push(ref _chain, ref _chainCount, ComplexSelector.CombinatorSelector.CreateLast(last));
+            return new ComplexSelector(Take(_chain, ref _chainCount));
+        }
+
+        private static void Push<T>(ref T[] buffer, ref Int32 count, T item)
+        {
+            if (count == buffer.Length)
+            {
+                Array.Resize(ref buffer, Math.Max(4, 2 * count));
+            }
+
+            buffer[count++] = item;
+        }
+
+        // Copies out the buffered items and clears the buffer, which must not keep them alive
+        private static T[] Take<T>(T[] buffer, ref Int32 count)
+        {
+            var items = new T[count];
+            Array.Copy(buffer, items, count);
+            Array.Clear(buffer, 0, count);
+            count = 0;
+            return items;
         }
 
         private CssCombinator GetCombinator()
@@ -648,12 +704,9 @@ namespace AngleSharp.Css.Parser
         {
             if (_function!.Finished(token))
             {
+                // Selectors 4 takes a complex selector list in :not(), a :not() included; the
+                // Selectors 3 rule against nesting it was the only one barring it here.
                 var sel = _function.Produce();
-
-                if (_nested && _function is NotFunctionState)
-                {
-                    sel = null;
-                }
 
                 _function = null;
                 _state = State.Data;
@@ -669,7 +722,50 @@ namespace AngleSharp.Css.Parser
             }
         }
 
-        private CssSelectorConstructor CreateChild(Boolean forgiving) => new(_tokenizer, _attributeSelector, _pseudoClassSelector, _pseudoElementSelector, true, forgiving, (Byte)(_depth + 1));
+        // A level has one function open at a time, and its constructor is done with once the
+        // function has produced its selector, so the one for the level below is reused.
+        private CssSelectorConstructor CreateChild(Boolean forgiving)
+        {
+            var child = _child ??= new CssSelectorConstructor(_tokenizer, _attributeSelector, _pseudoClassSelector, _pseudoElementSelector, depth: (Byte)(_depth + 1));
+            child.Reset(invoked: true, forgiving);
+            return child;
+        }
+
+        /// <summary>
+        /// Puts this constructor and the ones below it back into their initial state, which
+        /// also lets go of the selectors an invalid input left behind.
+        /// </summary>
+        private void Release()
+        {
+            for (var constructor = this; constructor is not null; constructor = constructor._child)
+            {
+                constructor.Reset(invoked: false, forgiving: false);
+            }
+        }
+
+        private void Reset(Boolean invoked, Boolean forgiving)
+        {
+            ClearCombinators();
+            _state = State.Data;
+            _temp = null;
+            Array.Clear(_compound, 0, _compoundCount);
+            _compoundCount = 0;
+            Array.Clear(_chain, 0, _chainCount);
+            _chainCount = 0;
+            Array.Clear(_list, 0, _listCount);
+            _listCount = 0;
+            _attrName = null;
+            _attrValue = null;
+            _attrCaseSensitivity = AttributeSelectorCaseSensitivity.Auto;
+            _attrOp = String.Empty;
+            _attrNs = null;
+            _valid = true;
+            _nested = false;
+            _ready = true;
+            _function = null;
+            _invoked = invoked;
+            _forgiving = forgiving;
+        }
 
         // Invalid here makes the whole selector invalid: every function state, the forgiving
         // ones included, produces nothing for an invalid argument, which invalidates its parent.
@@ -774,8 +870,6 @@ namespace AngleSharp.Css.Parser
 
         private sealed class HasFunctionState(CssSelectorConstructor parent) : FunctionState
         {
-            private static readonly String ScopeText = PseudoClassNames.Separator + PseudoClassNames.Scope;
-
             private readonly CssSelectorConstructor _nested = parent.CreateChild(true);
             private Boolean _firstToken = true;
             private Boolean _matchSiblings = false;
@@ -810,8 +904,7 @@ namespace AngleSharp.Css.Parser
                 }
 
                 var sel = _nested.GetResult()!;
-                // Serializing the argument is only needed when no leading combinator decided it
-                var anchored = _matchSiblings || sel.Text.Contains(ScopeText);
+                var anchored = _matchSiblings || HasSelector.ContainsScope(sel);
                 var specificity = sel is ListSelector list && list.Length == 0
                     ? Priority.Zero
                     : ResolveMostSpecificParameter(sel);

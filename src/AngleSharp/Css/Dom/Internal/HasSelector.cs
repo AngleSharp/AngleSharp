@@ -24,6 +24,10 @@ namespace AngleSharp.Css.Dom
         private const Int32 Unbounded = Int32.MaxValue;
         private const Int32 InitialDepth = 16;
 
+        private static readonly String HasPrefix = PseudoClassNames.Has + "(";
+        private static readonly String HasNeedle = PseudoClassNames.Separator + HasPrefix;
+        private static readonly String ScopeNeedle = PseudoClassNames.Separator + PseudoClassNames.Scope;
+
         private readonly ISelector _selector;
         // Built on first read, as for PseudoClassSelector
         private String? _code;
@@ -90,30 +94,69 @@ namespace AngleSharp.Css.Dom
         /// Checks if the given selector contains a :has() anywhere, which makes
         /// matching it potentially as costly as walking a subtree.
         /// </summary>
-        internal static Boolean IsContainedIn(ISelector selector) => selector switch
-        {
-            HasSelector => true,
-            ComplexSelector complex => complex.ContainsHas,
-            Selectors selectors => AnyContains(selectors),
-            TypeSelector or ClassSelector or IdSelector or AllSelector or BaseAttrSelector => false,
-            _ => selector.Text.IndexOf(PseudoClassNames.Separator + PseudoClassNames.Has + "(", StringComparison.OrdinalIgnoreCase) >= 0,
-        };
+        internal static Boolean IsContainedIn(ISelector selector) => Contains(selector, Probe.Has);
+
+        /// <summary>
+        /// Checks if the given selector mentions :scope anywhere.
+        /// </summary>
+        internal static Boolean ContainsScope(ISelector selector) => Contains(selector, Probe.Scope);
 
         #endregion
 
         #region Helpers
 
-        private static Boolean AnyContains(Selectors selectors)
+        // Both questions used to be answered by searching the serialization, which built the text
+        // of every pseudo-class (and of the whole argument of an :is() or :not()) while the
+        // selector was still being parsed. The selectors core knows are walked instead; only a
+        // type a plugin brings is still asked for its text.
+        private static Boolean Contains(ISelector selector, Probe probe) => selector switch
         {
-            foreach (var selector in selectors)
+            HasSelector has => probe == Probe.Has || Contains(has._selector, probe),
+            ScopePseudoClassSelector => probe == Probe.Scope,
+            ComplexSelector complex => probe == Probe.Has ? complex.ContainsHas : AnyContains(complex, probe),
+            ArgumentPseudoClassSelector argument => probe == Probe.Has ? argument.ContainsHas : Contains(argument.Argument, probe),
+            Selectors selectors => AnyContains(selectors, probe),
+            ChildSelector child => Contains(child.Kind, probe),
+            PseudoClassSelector pseudoClass => pseudoClass.Argument is { } argument
+                ? Contains(argument, probe)
+                : CodeContains(pseudoClass.Code, probe),
+            TypeSelector or ClassSelector or IdSelector or AllSelector or BaseAttrSelector or NamespaceSelector or
+                NestedSelector or PseudoElementSelector or PartPseudoElementSelector => false,
+            _ => selector.Text.IndexOf(probe == Probe.Has ? HasNeedle : ScopeNeedle, StringComparison.OrdinalIgnoreCase) >= 0,
+        };
+
+        private static Boolean AnyContains(Selectors selectors, Probe probe)
+        {
+            for (var i = 0; i < selectors.Length; i++)
             {
-                if (IsContainedIn(selector))
+                if (Contains(selectors[i], probe))
                 {
                     return true;
                 }
             }
 
             return false;
+        }
+
+        private static Boolean AnyContains(ComplexSelector complex, Probe probe)
+        {
+            for (var i = 0; i < complex.Length; i++)
+            {
+                if (Contains(complex.GetSelector(i), probe))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The code of a pseudo-class is its text without the leading colon
+        private static Boolean CodeContains(String code, Probe probe)
+        {
+            var prefix = probe == Probe.Has ? HasPrefix : PseudoClassNames.Scope;
+            var needle = probe == Probe.Has ? HasNeedle : ScopeNeedle;
+            return code.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || code.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         // A relative selector (":scope" followed by combinators that only go down or
@@ -177,11 +220,16 @@ namespace AngleSharp.Css.Dom
             return true;
         }
 
-        private static Boolean IsScope(ISelector selector) =>
-            selector is ScopePseudoClassSelector || selector.Text.Equals(PseudoClassNames.Separator + PseudoClassNames.Scope, StringComparison.OrdinalIgnoreCase);
-
-        private static Boolean ContainsScope(ISelector selector) =>
-            selector.Text.IndexOf(PseudoClassNames.Separator + PseudoClassNames.Scope, StringComparison.OrdinalIgnoreCase) >= 0;
+        private static Boolean IsScope(ISelector selector) => selector switch
+        {
+            ScopePseudoClassSelector => true,
+            PseudoClassSelector pseudoClass => pseudoClass.Argument is null && pseudoClass.Code.Equals(PseudoClassNames.Scope, StringComparison.OrdinalIgnoreCase),
+            // Only a lone pseudo-class serializes to ":scope"
+            HasSelector or ComplexSelector or ArgumentPseudoClassSelector or Selectors or ChildSelector or TypeSelector or
+                ClassSelector or IdSelector or AllSelector or BaseAttrSelector or NamespaceSelector or NestedSelector or
+                PseudoElementSelector or PartPseudoElementSelector => false,
+            _ => selector.Text.Equals(ScopeNeedle, StringComparison.OrdinalIgnoreCase),
+        };
 
         private Boolean MatchSubtree(Element root, Element anchor, Int32 maxDepth, Boolean includeRoot)
         {
@@ -280,6 +328,12 @@ namespace AngleSharp.Css.Dom
         #endregion
 
         #region Nested
+
+        private enum Probe : Byte
+        {
+            Has,
+            Scope,
+        }
 
         private enum HasReach : Byte
         {

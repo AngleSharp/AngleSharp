@@ -1,3 +1,16 @@
+# 1.11.3
+
+Released on Monday, December 21 2026.
+
+- Improved source generator for registration creation
+- Improved performance of parsing CSS selectors (pseudo-classes and `:has()`)
+- Improved performance of parsing from a `Stream` or bytes without scripting
+- Improved the memory of parsed documents with no attribute map for elements without attributes
+- Fixed a script starting once it has any parent instead of once it is in the document
+- Fixed parsing inconsistencies between streams, strings, buffers and bytes
+- Fixed `:scope` inside `:is()`, `:where()` and `:not()` referring to the document element instead of the query or `:has()` scope
+- Fixed `:not()` nested in another `:not()` making the whole selector invalid (Selectors 4 allows it)
+
 # 1.11.2
 
 Released on Friday, December 18 2026.

@@ -19,6 +19,7 @@ namespace AngleSharp.Common
         private readonly IReadOnlyTextSource _source;
         private readonly CharArrayTextSource? _cats;
         private readonly ReadOnlyMemoryTextSource? _roms;
+        private readonly ReadOnlyByteTextSource? _robs;
 
         private StringBuilder _stringBuilder;
         private IMutableCharBuffer _charBuffer;
@@ -31,6 +32,8 @@ namespace AngleSharp.Common
         private Boolean _normalized;
         private Boolean _disableElementPositionTracking;
         private Boolean _disposed;
+        // If the source read in bulk holds a U+FFFF, which a run must not take in as it is
+        private Boolean _hasNonCharacter;
 
         #endregion
 
@@ -63,11 +66,16 @@ namespace AngleSharp.Common
             {
                 _roms = roms;
             }
+            else if (_source is ReadOnlyByteTextSource robs)
+            {
+                _robs = robs;
+            }
 
             _current = Symbols.Null;
             _column = 0;
             _row = 1;
             _columns = new Stack<UInt16>();
+            _hasNonCharacter = FindNonCharacter();
         }
 
         #endregion
@@ -312,6 +320,9 @@ namespace AngleSharp.Common
             {
                 _charBuffer.EnsureCapacity(length);
             }
+
+            // Decoded again, so it may hold other characters than before
+            _hasNonCharacter = FindNonCharacter();
         }
 
         #endregion
@@ -609,6 +620,18 @@ namespace AngleSharp.Common
 
                 remaining = _cats.Array.AsSpan(index, _cats.Length - index);
             }
+            else if (_robs is not null)
+            {
+                index = _robs.Index;
+
+                if (index >= _robs.Length)
+                {
+                    return GetNext();
+                }
+
+                // Not kept across calls: an encoding declaration replaces the decoded array
+                remaining = _robs.Chars.AsSpan(index, _robs.Length - index);
+            }
             else
             {
                 return GetNext();
@@ -616,6 +639,18 @@ namespace AngleSharp.Common
 
             var found = IndexOfTerminator(remaining, run);
             var runLength = found < 0 ? remaining.Length : found;
+
+            if (_hasNonCharacter && runLength > 0)
+            {
+                // Not one of the terminators, as it would take the search sets off their
+                // fast ASCII path for every document; hardly any document has one at all
+                var nonCharacter = remaining.Slice(0, runLength).IndexOf(Symbols.EndOfFile);
+
+                if (nonCharacter >= 0)
+                {
+                    runLength = nonCharacter;
+                }
+            }
 
             if (runLength > 0)
             {
@@ -657,9 +692,13 @@ namespace AngleSharp.Common
                 {
                     _roms.Index = index + runLength;
                 }
+                else if (_cats is not null)
+                {
+                    _cats.Index = index + runLength;
+                }
                 else
                 {
-                    _cats!.Index = index + runLength;
+                    _robs!.Index = index + runLength;
                 }
             }
 
@@ -678,7 +717,37 @@ namespace AngleSharp.Common
             }
 
             var c = ReadCharFromSource();
+
+            // U+FFFF is the end of the file to the tokenizer, so one that comes before the end
+            // - every source moves on past its length when it reports the end - is replaced
+            if (c == Symbols.EndOfFile && _source.Index <= _source.Length)
+            {
+                c = Symbols.Replacement;
+            }
+
             _current = NormalizeForward(c);
+        }
+
+        /// <summary>
+        /// Checks if a source read in bulk holds a U+FFFF anywhere, in one vectorized search -
+        /// every other source is read one character at a time, where AdvanceUnsafe replaces it.
+        /// </summary>
+        private Boolean FindNonCharacter()
+        {
+            if (_roms is not null)
+            {
+                return _roms.Memory.Span.Slice(0, _roms.Length).IndexOf(Symbols.EndOfFile) >= 0;
+            }
+            else if (_cats is not null)
+            {
+                return _cats.Array.AsSpan(0, _cats.Length).IndexOf(Symbols.EndOfFile) >= 0;
+            }
+            else if (_robs is not null)
+            {
+                return _robs.Chars.AsSpan(0, _robs.Length).IndexOf(Symbols.EndOfFile) >= 0;
+            }
+
+            return false;
         }
 
         private void Track()
@@ -706,7 +775,15 @@ namespace AngleSharp.Common
                 return;
             }
 
-            var c = NormalizeBackward(_source[_source.Index - 1]);
+            var c = _source[_source.Index - 1];
+
+            // Behind the current position, so not the end of the file, see AdvanceUnsafe
+            if (c == Symbols.EndOfFile)
+            {
+                c = Symbols.Replacement;
+            }
+
+            c = NormalizeBackward(c);
             _current = c;
 
             if (!_disableElementPositionTracking)
@@ -762,7 +839,7 @@ namespace AngleSharp.Common
             return Symbols.LineFeed;
         }
 
-        // The two sources a string or a buffer is parsed from are sealed, so their reads are
+        // The sources a string, a buffer or bytes are parsed from are sealed, so their reads are
         // direct calls rather than one through the interface for every character.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private Char ReadCharFromSource()
@@ -774,6 +851,10 @@ namespace AngleSharp.Common
             else if (_cats is not null)
             {
                 return _cats.ReadCharacter();
+            }
+            else if (_robs is not null)
+            {
+                return _robs.ReadCharacter();
             }
 
             return _source.ReadCharacter();

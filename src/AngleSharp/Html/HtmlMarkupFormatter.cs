@@ -70,7 +70,7 @@ namespace AngleSharp.Html
                 temp.Append(" is=\"").Append(isValue).Append('"');
             }
 
-            foreach (var attribute in element.Attributes)
+            foreach (var attribute in element.PeekAttributes())
             {
                 temp.Append(' ').Append(Attribute(attribute));
             }
@@ -183,7 +183,7 @@ namespace AngleSharp.Html
                 writer.Write('"');
             }
 
-            var attributes = element.Attributes;
+            var attributes = element.PeekAttributes();
             var n = attributes.Length;
 
             for (var i = 0; i < n; i++)

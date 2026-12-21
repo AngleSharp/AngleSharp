@@ -34,6 +34,11 @@ namespace AngleSharp.Css.Parser
         /// <summary>
         /// Gets the next available token.
         /// </summary>
+        /// <summary>
+        /// Starts over with the given text.
+        /// </summary>
+        public void Reset(String content) => _source.Reset(content);
+
         public CssSelectorToken Get()
         {
             return Data(_source.Current);

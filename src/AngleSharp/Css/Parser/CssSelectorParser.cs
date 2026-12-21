@@ -4,6 +4,7 @@ namespace AngleSharp.Css.Parser
     using AngleSharp.Text;
     using System;
     using System.Collections.Generic;
+    using System.Threading;
 
     /// <summary>
     /// Allows the simply creation of CSS selectors.
@@ -18,6 +19,9 @@ namespace AngleSharp.Css.Parser
         private readonly Dictionary<String, LinkedListNode<CachedSelector>> _selectorCache = new(StringComparer.Ordinal);
         private readonly LinkedList<CachedSelector> _selectorCacheOrder = [];
         private readonly Object _cacheLock = new();
+        // A constructor (with its tokenizer, source and the constructors for nested functions)
+        // that is not in use, taken by one parse at a time; a parse finding none creates one.
+        private CssSelectorConstructor? _spare;
 
         /// <summary>
         /// Creates a new selector parser.
@@ -49,10 +53,10 @@ namespace AngleSharp.Css.Parser
                 return cachedSelector;
             }
 
-            var source = new StringSource(selectorText);
-            var tokenizer = new CssTokenizer(source);
-            var constructor = new CssSelectorConstructor(tokenizer, _attribute, _pseudoClass, _pseudoElement);
-            var selector = constructor.Parse();
+            var constructor = Interlocked.Exchange(ref _spare, null) ??
+                new CssSelectorConstructor(new CssTokenizer(new StringSource(String.Empty)), _attribute, _pseudoClass, _pseudoElement);
+            var selector = constructor.Parse(selectorText);
+            Volatile.Write(ref _spare, constructor);
 
             if (selector is not null)
             {

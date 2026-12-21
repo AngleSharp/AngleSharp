@@ -9,15 +9,25 @@ namespace AngleSharp.Dom
     [DomName("Notation")]
     public sealed class Notation : Node
     {
+        private readonly String _name;
+
         #region ctor
 
         /// <summary>
         /// Creates a new notation node.
         /// </summary>
         public Notation(Document owner, String name)
-            : base(owner, name, NodeType.Notation)
+            : base(owner, NodeType.Notation)
         {
+            _name = name ?? String.Empty;
         }
+
+        #endregion
+
+        #region Name
+
+        /// <inheritdoc />
+        public override String NodeName => _name;
 
         #endregion
 

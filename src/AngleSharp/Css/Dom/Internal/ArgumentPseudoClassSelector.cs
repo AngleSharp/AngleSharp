@@ -26,9 +26,18 @@ namespace AngleSharp.Css.Dom
             _argument = argument;
             _negate = negate;
             Specificity = specificity;
+            ContainsHas = HasSelector.IsContainedIn(argument);
         }
 
         public Priority Specificity { get; }
+
+        internal ISelector Argument => _argument;
+
+        /// <summary>
+        /// Gets if the argument contains a :has(), decided once here so that the functions
+        /// enclosing this one do not walk the argument again.
+        /// </summary>
+        internal Boolean ContainsHas { get; }
 
         public String Text => PseudoClassNames.Separator + Code;
 
@@ -36,8 +45,8 @@ namespace AngleSharp.Css.Dom
 
         public void Accept(ISelectorVisitor visitor) => visitor.PseudoClass(Code);
 
-        // The argument is matched against the document element as scope rather than the one
-        // given, exactly as the predicate (via SelectorExtensions.Match) always did.
-        public Boolean Match(IElement element, IElement? scope) => _argument.Match(element) != _negate;
+        // The argument shares the scoping root of the selector around it (Selectors 4, 3.6.1), so
+        // :scope inside :is(), :not() and :where() is the element a query or :has() anchors at.
+        public Boolean Match(IElement element, IElement? scope) => _argument.Match(element, scope) != _negate;
     }
 }

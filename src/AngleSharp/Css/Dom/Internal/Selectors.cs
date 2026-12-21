@@ -12,7 +12,10 @@ namespace AngleSharp.Css.Dom
     {
         #region Fields
 
-        protected readonly List<ISelector> _selectors;
+        // Immutable and exactly as long as the list: CssSelectorConstructor collects the parts
+        // in a buffer of its own and hands over the finished array, where a List cost an object
+        // and spare capacity for each of the many compound selectors of a style sheet.
+        protected readonly ISelector[] _selectors;
 
         private Priority? _specificity;
 
@@ -20,17 +23,16 @@ namespace AngleSharp.Css.Dom
 
         #region ctor
 
-        public Selectors()
+        protected Selectors(ISelector[] selectors)
         {
-            _selectors = [];
+            _selectors = selectors;
         }
 
         #endregion
 
         #region Properties
 
-        // A selector is immutable once parsing has assembled it - Add/Remove below only ever run
-        // while a CssSelectorConstructor is still building this list - so the specificity can be
+        // A selector is immutable once parsing has assembled it, so the specificity can be
         // computed once and reused. CssStyleRule.TryMatch reads Specificity on every successful
         // match, once per matched rule per element, which made this the same recomputation
         // repeated across an entire cascade.
@@ -38,17 +40,9 @@ namespace AngleSharp.Css.Dom
 
         public String Text => Stringify();
 
-        public Int32 Length => _selectors.Count;
+        public Int32 Length => _selectors.Length;
 
-        public ISelector this[Int32 index]
-        {
-            get => _selectors[index];
-            set
-            {
-                _selectors[index] = value;
-                Invalidate();
-            }
-        }
+        public ISelector this[Int32 index] => _selectors[index];
 
         #endregion
 
@@ -58,27 +52,11 @@ namespace AngleSharp.Css.Dom
 
         protected abstract String Stringify();
 
-        public void Add(ISelector selector)
-        {
-            _selectors.Add(selector);
-            Invalidate();
-        }
-
-        public void Remove(ISelector selector)
-        {
-            _selectors.Remove(selector);
-            Invalidate();
-        }
-
-        // Overridden by ListSelector, which caches a specificity-ordered copy of _selectors and
-        // must drop it whenever the underlying list changes.
-        protected virtual void Invalidate() => _specificity = null;
-
         #endregion
 
         #region IEnumerable implementation
 
-        public IEnumerator<ISelector> GetEnumerator() => _selectors.GetEnumerator();
+        public IEnumerator<ISelector> GetEnumerator() => ((IEnumerable<ISelector>)_selectors).GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 

@@ -24,14 +24,26 @@ Every contributor has to sign the contributor's license agreement (CLA) to estab
 
 Discussion of issues should be placed transparently in the issue tracker here on GitHub.
 
-* [AngleSharp.Core](https://github.com/AngleSharp/AngleSharp/issues/)
+* [AngleSharp](https://github.com/AngleSharp/AngleSharp/issues/)
+* [AngleSharp.Browser](https://github.com/AngleSharp/AngleSharp.Browser/issues/)
 * [AngleSharp.Css](https://github.com/AngleSharp/AngleSharp.Css/issues/)
 * [AngleSharp.Diffing](https://github.com/AngleSharp/AngleSharp.Diffing/issues/)
 * [AngleSharp.Io](https://github.com/AngleSharp/AngleSharp.Io/issues/)
 * [AngleSharp.Js](https://github.com/AngleSharp/AngleSharp.Js/issues/)
+* [AngleSharp.Renderer](https://github.com/AngleSharp/AngleSharp.Renderer/issues/)
 * [AngleSharp.Xml](https://github.com/AngleSharp/AngleSharp.Xml/issues/)
 * [AngleSharp.XPath](https://github.com/AngleSharp/AngleSharp.XPath/issues/)
 * [AngleSharp.Wasm](https://github.com/AngleSharp/AngleSharp.Wasm/issues/)
+
+### AI-Assisted Contributions
+
+Issues, comments, and discussions should be written by people and reflect their own understanding. AI tools may help with spelling, grammar, references, citations, or presenting data, but contributions should retain a clear human touch.
+
+Pull requests may be created with the assistance of large language models (LLMs), but excessive or low-value PR submissions are not welcome. If you are unsure whether work should be split into one or several PRs, open an issue first to discuss the approach.
+
+Any code change, including code generated or modified with an LLM, must be reviewed by a person. PR comments and discussions should likewise be human-first: LLMs may assist with the code changes themselves, but contributors should personally engage in the review conversation.
+
+Quadratic-time behavior and other general performance shortcomings are not, by themselves, security vulnerabilities. A vulnerability report should demonstrate an actual threat to AngleSharp users, not only a performance impact that can be bounded by time or memory constraints. Report performance issues as regular issues or pull requests.
 
 ### Modifying the code
 

@@ -524,6 +524,130 @@
             CollectionAssert.AreEqual(new[] { "later" }, order);
         }
 
+        private static async Task<(IDocument Document, List<String> Order)> OpenForInsertedScripts(Action<IDocument, String> onRun = null)
+        {
+            var order = new List<String>();
+            var config = Configuration.Default.WithScripts(new CallbackScriptEngine(options =>
+            {
+                order.Add(options.Element.Text);
+                onRun?.Invoke(options.Document, options.Element.Text);
+            }));
+            var document = await BrowsingContext.New(config).OpenAsync(m => m.Content("<body>"));
+            return (document, order);
+        }
+
+        private static IElement CreateScript(IDocument document, String text)
+        {
+            var script = document.CreateElement("script");
+            script.SetAttribute("type", "c-sharp");
+            script.TextContent = text;
+            return script;
+        }
+
+        [Test]
+        public async Task ScriptInAFragmentRunsOnceTheFragmentIsInserted()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var fragment = document.CreateDocumentFragment();
+            fragment.AppendChild(CreateScript(document, "first"));
+            fragment.AppendChild(CreateScript(document, "second"));
+
+            CollectionAssert.IsEmpty(order);
+            document.Body.AppendChild(fragment);
+            CollectionAssert.AreEqual(new[] { "first", "second" }, order);
+        }
+
+        [Test]
+        public async Task ScriptsInADetachedElementRunInTreeOrderOnceItIsInserted()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var outer = document.CreateElement("div");
+            var inner = document.CreateElement("div");
+            outer.AppendChild(inner);
+            outer.AppendChild(CreateScript(document, "second"));
+            inner.AppendChild(CreateScript(document, "first"));
+
+            CollectionAssert.IsEmpty(order);
+            document.Body.AppendChild(outer);
+            CollectionAssert.AreEqual(new[] { "first", "second" }, order);
+        }
+
+        [Test]
+        public async Task ScriptInAnElementInAFragmentRunsOnceTheFragmentIsInserted()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var fragment = document.CreateDocumentFragment();
+            var element = document.CreateElement("div");
+            element.AppendChild(CreateScript(document, "nested"));
+            fragment.AppendChild(element);
+
+            CollectionAssert.IsEmpty(order);
+            document.Body.AppendChild(fragment);
+            CollectionAssert.AreEqual(new[] { "nested" }, order);
+        }
+
+        [Test]
+        public async Task ScriptOfADetachedElementGettingItsTextDoesNotRunBeforeItIsInserted()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var element = document.CreateElement("div");
+            var script = CreateScript(document, "");
+            element.AppendChild(script);
+            script.TextContent = "later";
+
+            CollectionAssert.IsEmpty(order);
+            document.Body.AppendChild(element);
+            CollectionAssert.AreEqual(new[] { "later" }, order);
+        }
+
+        [Test]
+        public async Task InsertedScriptDoesNotRunAgainWhenItsParentIsMoved()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var element = document.CreateElement("div");
+            element.AppendChild(CreateScript(document, "once"));
+            document.Body.AppendChild(element);
+            document.Head.AppendChild(element);
+
+            CollectionAssert.AreEqual(new[] { "once" }, order);
+        }
+
+        [Test]
+        public async Task InsertedScriptRemovedByTheOneBeforeItDoesNotRun()
+        {
+            var (document, order) = await OpenForInsertedScripts((doc, _) => doc.QuerySelector("#victim")?.Remove());
+            var element = document.CreateElement("div");
+            var victim = CreateScript(document, "victim");
+            victim.Id = "victim";
+            element.AppendChild(CreateScript(document, "remover"));
+            element.AppendChild(victim);
+            document.Body.AppendChild(element);
+
+            CollectionAssert.AreEqual(new[] { "remover" }, order);
+        }
+
+        [Test]
+        public async Task ScriptInAShadowTreeRunsOnceItsHostIsInTheDocument()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var host = document.CreateElement("div");
+            document.Body.AppendChild(host);
+            host.AttachShadow().AppendChild(CreateScript(document, "shadow"));
+
+            CollectionAssert.AreEqual(new[] { "shadow" }, order);
+        }
+
+        [Test]
+        public async Task ScriptOfInnerHtmlDoesNotRunWhenItIsInserted()
+        {
+            var (document, order) = await OpenForInsertedScripts();
+            var element = document.CreateElement("div");
+            element.InnerHtml = "<p><script type=c-sharp>inert</script></p>";
+            document.Body.AppendChild(element);
+
+            CollectionAssert.IsEmpty(order);
+        }
+
         [Test]
         public async Task ScriptWithoutTextDoesNotRunWhenRemoved()
         {

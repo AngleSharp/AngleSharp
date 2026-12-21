@@ -3677,11 +3677,9 @@ This div should have three addresses above it.</div>";
 	        var selector1 = doc.QuerySelectorAll("p");
 	        Assert.AreEqual(1, selector1.Length);
 
-            Assert.Catch<DomException>(() =>
-            {
-                var selector2 = doc.QuerySelectorAll("p:not(:not(p))");
-                Assert.AreEqual(0, selector2.Length);
-            });
+            // Selectors 3 forbade this; Selectors 4 (and every browser) allows a nested :not()
+            var selector2 = doc.QuerySelectorAll("p:not(:not(p))");
+            Assert.AreEqual(1, selector2.Length);
         }
 
         /// <summary>

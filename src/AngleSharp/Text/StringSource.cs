@@ -9,8 +9,8 @@ namespace AngleSharp.Text
     {
         #region Fields
 
-        private readonly String _content;
-        private readonly Int32 _last;
+        private String _content;
+        private Int32 _last;
         private Int32 _index;
         private Char _current;
 
@@ -23,10 +23,19 @@ namespace AngleSharp.Text
         /// </summary>
         public StringSource(String content)
         {
+            _content = String.Empty;
+            Reset(content);
+        }
+
+        /// <summary>
+        /// Starts over with the given content, so a parser can reuse the source.
+        /// </summary>
+        internal void Reset(String content)
+        {
             _content = content ?? String.Empty;
             _last = _content.Length - 1;
             _index = 0;
-            _current = _last == -1 ? Symbols.EndOfFile : content![0];
+            _current = _last == -1 ? Symbols.EndOfFile : _content[0];
         }
 
         #endregion

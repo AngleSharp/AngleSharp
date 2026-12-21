@@ -14,7 +14,7 @@ namespace AngleSharp.Html.Dom
     /// Represents an HTML script element.
     /// http://www.w3.org/TR/html5/scripting-1.html#execute-the-script-block
     /// </summary>
-    sealed class HtmlScriptElement : HtmlElement, IHtmlScriptElement, IConstructableScriptElement
+    sealed class HtmlScriptElement : HtmlElement, IHtmlScriptElement, IConstructableScriptElement, IConnectedResourceElement
     {
         #region Fields
 
@@ -35,6 +35,7 @@ namespace AngleSharp.Html.Dom
             _started = started;
             _parserInserted = parserInserted;
             _request = new ScriptRequestProcessor(owner.Context, this);
+            MarkAsTreeHook();
         }
 
         #endregion
@@ -109,9 +110,12 @@ namespace AngleSharp.Html.Dom
 
         #region Internal Methods
 
-        protected override void OnParentChanged()
+        /// <summary>
+        /// Having a parent is not enough to run, e.g. in a fragment or an element that is not in
+        /// the document yet, so it is not the change of the parent that starts a script.
+        /// </summary>
+        void IConnectedResourceElement.OnConnected()
         {
-            base.OnParentChanged();
             PrepareInserted();
         }
 
@@ -138,11 +142,12 @@ namespace AngleSharp.Html.Dom
         }
 
         /// <summary>
-        /// Prepares a script inserted by other means than the parser, but not one being removed.
+        /// Prepares a script in a document that got there by other means than the parser. A script
+        /// running before this one may have removed it again.
         /// </summary>
         private void PrepareInserted()
         {
-            if (!_parserInserted && Parent is not null && Prepare(Owner))
+            if (!_parserInserted && !_started && this.IsInLoadingTree() && Prepare(Owner))
             {
                 RunAsync(CancellationToken.None);
             }

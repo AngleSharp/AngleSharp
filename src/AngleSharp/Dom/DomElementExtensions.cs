@@ -20,11 +20,12 @@ namespace AngleSharp.Dom
         [DomName("getAttributeNames")]
         public static String[] GetAttributeNames(this IElement element)
         {
-            var names = new String[element.Attributes.Length];
+            var attributes = element.PeekAttributes();
+            var names = new String[attributes.Length];
 
             for (var i = 0; i < names.Length; i++)
             {
-                names[i] = element.Attributes[i]!.Name;
+                names[i] = attributes[i]!.Name;
             }
 
             return names;
@@ -36,7 +37,7 @@ namespace AngleSharp.Dom
         /// <param name="element">The element.</param>
         /// <returns>True if it has at least one.</returns>
         [DomName("hasAttributes")]
-        public static Boolean HasAttributes(this IElement element) => element.Attributes.Length > 0;
+        public static Boolean HasAttributes(this IElement element) => element.PeekAttributes().Length > 0;
 
         /// <summary>
         /// Inserts an element relative to this one.
@@ -138,7 +139,7 @@ namespace AngleSharp.Dom
                 name = name.HtmlLower();
             }
 
-            return element.Attributes.GetNamedItem(name);
+            return element.PeekAttributes().GetNamedItem(name);
         }
 
         /// <summary>
@@ -164,7 +165,7 @@ namespace AngleSharp.Dom
                 namespaceUri = null;
             }
 
-            return element.Attributes.GetNamedItem(namespaceUri, localName);
+            return element.PeekAttributes().GetNamedItem(namespaceUri, localName);
         }
     }
 }
