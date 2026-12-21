@@ -3,7 +3,7 @@
     <Product>AngleSharp</Product>
     <Description>AngleSharp is the ultimate angle brackets parser library. It parses HTML5, CSS3, and XML to construct a DOM based on the official W3C specification.</Description>
     <Authors>AngleSharp</Authors>
-    <Copyright>Copyright 2013-2026, AngleSharp.</Copyright>
+    <Copyright>Copyright 2013-2027, AngleSharp.</Copyright>
   </PropertyGroup>
 
   <!-- Fallback for builds that bypass the Fallout script. A release takes its version from the top
