@@ -16,7 +16,7 @@ namespace AngleSharp.Dom
         }
 
         internal TextNode(Document owner, String text)
-            : base(owner, "#text", NodeType.Text, text)
+            : base(owner, NodeType.Text, text)
         {
         }
 

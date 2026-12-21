@@ -26,6 +26,11 @@ namespace AngleSharp.Dom
 
         private const Int32 DefaultCapacity = 4;
 
+        // The first entry gets an array of its own size: two thirds of the elements of a real
+        // page hold exactly one child, mostly a text, and the tree keeps the array as long as
+        // it lives. The second entry grows it to DefaultCapacity, as if it had started there.
+        private const Int32 FirstCapacity = 1;
+
         // So few entries are shifted or searched faster than with the help of a layout
         private const Int32 SmallCount = 16;
 
@@ -560,7 +565,7 @@ namespace AngleSharp.Dom
 
             if (_items.Length == 0)
             {
-                _items = new Node[DefaultCapacity];
+                _items = new Node[FirstCapacity];
             }
             else if (start > 0 && start * 2 >= _items.Length)
             {
@@ -570,7 +575,7 @@ namespace AngleSharp.Dom
             }
             else
             {
-                Resize(_items.Length * 2, 0);
+                Resize(Math.Max(DefaultCapacity, _items.Length * 2), 0);
             }
         }
 
@@ -585,7 +590,8 @@ namespace AngleSharp.Dom
 
             if ((length - _count) * 2 < length)
             {
-                Resize(length * 2, (length * 2 - _count + 1) / 2);
+                var resized = Math.Max(DefaultCapacity, length * 2);
+                Resize(resized, (resized - _count + 1) / 2);
             }
             else
             {

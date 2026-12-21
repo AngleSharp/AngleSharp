@@ -335,6 +335,7 @@ namespace AngleSharp.Core.Tests.Css
         [TestCase("div:has(:scope.x ~ p)")]
         [TestCase("div:has(:is(:scope) ~ p)")]
         [TestCase("div:has(:where(:scope.x) ~ p)")]
+        [TestCase("div:has(:not(:not(:scope)) ~ p)")]
         public void ParseSelector_HasWithScopeInArgument_ReachesFollowingSiblings(String text)
         {
             // Only an argument that mentions :scope can reach outside the subtree of the anchor
@@ -357,6 +358,38 @@ namespace AngleSharp.Core.Tests.Css
             var result = scope.QuerySelectorAll(text);
 
             Assert.AreEqual(expected, String.Join(",", System.Linq.Enumerable.Select(result, m => m.Id)));
+        }
+
+        [TestCase("p:not(:not(.a))", "a")]
+        [TestCase("p:not(:not(.a, .b))", "a,b")]
+        [TestCase("p:not(:not(:not(.a)))", "b,c")]
+        [TestCase("p:not(.a, :not(.b))", "b")]
+        [TestCase("div :not(:not(p.c))", "c")]
+        public void QuerySelectorAll_WithNestedNot_MatchesLikeSelectors4(String text, String expected)
+        {
+            var document = "<div><p id=a class=a></p><p id=b class=b></p><p id=c class=c></p></div>".ToHtmlDocument();
+
+            var result = document.QuerySelectorAll(text);
+
+            Assert.AreEqual(expected, String.Join(",", System.Linq.Enumerable.Select(result, m => m.Id)));
+        }
+
+        [TestCase("p:not(:not(p))", ":not(:not(p))", 0, 0, 2)]
+        [TestCase("p:not(:not(#a, .b))", ":not(:not(#a, .b))", 1, 0, 1)]
+        public void ParseSelector_WithNestedNot_SerializesAndTakesMostSpecificArgument(String text, String part, Int32 ids, Int32 classes, Int32 tags)
+        {
+            var selector = new CssSelectorParser().ParseSelector(text);
+
+            Assert.NotNull(selector);
+            StringAssert.Contains(part, selector!.Text);
+            Assert.AreEqual(new AngleSharp.Css.Priority((Byte)0, (Byte)ids, (Byte)classes, (Byte)tags), selector.Specificity);
+        }
+
+        [TestCase("p:not(::before)")]
+        [TestCase("p:not(:not(::before))")]
+        public void ParseSelector_WithPseudoElementInsideNot_IsInvalid(String text)
+        {
+            Assert.IsNull(new CssSelectorParser().ParseSelector(text));
         }
     }
 }

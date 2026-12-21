@@ -505,7 +505,7 @@ namespace AngleSharp.Dom
 
         /// <inheritdoc />
         public Document(IBrowsingContext context, TextSource source)
-            : base(null, "#document", NodeType.Document)
+            : base(null, NodeType.Document)
         {
             Referrer = String.Empty;
             ContentType = MimeTypeNames.ApplicationXml;
@@ -867,6 +867,11 @@ namespace AngleSharp.Dom
             _attributeObservers ??= _context.GetServices<IAttributeObserver>().ToArray();
 
         internal Url? ActiveBaseUrl => _activeBaseElement?.FrozenBaseUrl;
+
+        /// <summary>
+        /// Gets or sets the base URL given to the document itself, see <see cref="Node.BaseUrl"/>.
+        /// </summary>
+        internal Url? ExplicitBaseUrl { get; set; }
 
         internal Url FallbackBaseUrl => _fallbackBaseUrl ?? DocumentUrl;
 
@@ -1887,10 +1892,10 @@ namespace AngleSharp.Dom
         private static Boolean IsLink(IElement element)
         {
             var isLinkElement = element is IHtmlAnchorElement or IHtmlAreaElement;
-            return isLinkElement && element.Attributes.Any(m => m.Name.Is(AttributeNames.Href));
+            return isLinkElement && element.PeekAttributes().Any(m => m.Name.Is(AttributeNames.Href));
         }
 
-        private static Boolean IsAnchor(IHtmlAnchorElement element) => element.Attributes.Any(m => m.Name.Is(AttributeNames.Name));
+        private static Boolean IsAnchor(IHtmlAnchorElement element) => element.PeekAttributes().Any(m => m.Name.Is(AttributeNames.Name));
 
         private void EmptyAppCache()
         {

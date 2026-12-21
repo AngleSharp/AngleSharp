@@ -93,7 +93,7 @@ namespace AngleSharp.Xhtml
 
             temp.Append(element.LocalName);
 
-            foreach (var attribute in element.Attributes)
+            foreach (var attribute in element.PeekAttributes())
             {
                 temp.Append(' ').Append(Attribute(attribute));
             }

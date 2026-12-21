@@ -4,6 +4,8 @@ namespace AngleSharp.Dom
     using System;
     using System.Collections.Generic;
     using System.IO;
+    using System.Runtime.CompilerServices;
+    using System.Threading;
     using Common;
     using Html.Construction;
 
@@ -15,10 +17,15 @@ namespace AngleSharp.Dom
         #region Fields
 
         private readonly NodeType _type;
-        private readonly String _name;
         private readonly NodeFlags _flags;
 
-        private Url? _baseUri;
+        // Neither the name nor an explicit base URL is a field: a text or comment node is named
+        // by its type and an element keeps its own name, while a base URL is set on next to no
+        // node but a document, which keeps its own. Every node of a tree is 8 bytes smaller for
+        // each, and the GC time of a parse grows with what the tree keeps. See NodeName, BaseUrl.
+        private static ConditionalWeakTable<Node, String>? _customNames;
+        private static ConditionalWeakTable<Node, Url>? _explicitBaseUrls;
+
         private Node? _parent;
         private NodeList _children;
         private Document? _owner;
@@ -51,11 +58,24 @@ namespace AngleSharp.Dom
 
         /// <inheritdoc />
         public Node(Document? owner, String name, NodeType type = NodeType.Element, NodeFlags flags = NodeFlags.None)
+            : this(owner, type, flags)
+        {
+            // A node type of the library names its nodes by overriding NodeName; one from
+            // outside it may still name a node anything, which is kept aside.
+            if (!String.IsNullOrEmpty(name) && !name.Is(GetDefaultName(type)))
+            {
+                SetCustomName(this, name);
+            }
+        }
+
+        /// <summary>
+        /// Creates a node that is named by its type or by an override of <see cref="NodeName"/>.
+        /// </summary>
+        internal Node(Document? owner, NodeType type, NodeFlags flags = NodeFlags.None)
         {
             _owner = owner;
-            _name = name ?? String.Empty;
             _type = type;
-            _children = this.IsEndPoint() ? NodeList.Empty : [];
+            _children = type.IsEndPoint() ? NodeList.Empty : [];
             _flags = flags;
         }
 
@@ -74,36 +94,51 @@ namespace AngleSharp.Dom
         {
             get
             {
-                if (_baseUri is not null)
+                if (_type == NodeType.Document)
                 {
-                    return _baseUri;
+                    var self = (Document)this;
+                    return self.ExplicitBaseUrl ?? self.ActiveBaseUrl ?? self.FallbackBaseUrl;
                 }
-                else if (_parent is not null)
+
+                // An explicit base URL of this node or of the nearest ancestor that has one wins.
+                // Below the document only a caller of this setter gives a node one.
+                if (_explicitBaseUrls is { } explicitBaseUrls)
                 {
-                    foreach (var ancestor in this.Ancestors<Node>())
+                    for (var node = this; node is not null && node._type != NodeType.Document; node = node._parent)
                     {
-                        if (ancestor._baseUri is not null)
+                        if (explicitBaseUrls.TryGetValue(node, out var url))
                         {
-                            return ancestor._baseUri;
+                            return url;
                         }
                     }
                 }
 
                 var document = Owner;
 
-                if (document is not null)
+                if (document is null)
                 {
-                    return document.ActiveBaseUrl ?? document._baseUri ?? document.FallbackBaseUrl;
-                }
-                else if (_type == NodeType.Document)
-                {
-                    document = (Document)this;
-                    return document.ActiveBaseUrl ?? _baseUri ?? document.FallbackBaseUrl;
+                    return null;
                 }
 
-                return null;
+                // ...which the document is, for a node in its tree, ahead of its <base>
+                if (document.ExplicitBaseUrl is { } documentUrl && _parent is not null && IsInTreeOf(document))
+                {
+                    return documentUrl;
+                }
+
+                return document.ActiveBaseUrl ?? document.ExplicitBaseUrl ?? document.FallbackBaseUrl;
             }
-            set => _baseUri = value;
+            set
+            {
+                if (_type == NodeType.Document)
+                {
+                    ((Document)this).ExplicitBaseUrl = value;
+                }
+                else
+                {
+                    SetExplicitBaseUrl(this, value);
+                }
+            }
         }
 
         /// <inheritdoc />
@@ -153,7 +188,8 @@ namespace AngleSharp.Dom
         INodeList INode.ChildNodes => _children;
 
         /// <inheritdoc />
-        public String NodeName => _name;
+        public virtual String NodeName =>
+            _customNames is { } names && names.TryGetValue(this, out var name) ? name : GetDefaultName(_type);
 
         #endregion
 
@@ -1305,8 +1341,8 @@ namespace AngleSharp.Dom
                 return false;
             }
 
-            var attributes = element.Attributes;
-            var otherAttributes = other.Attributes;
+            var attributes = element.PeekAttributes();
+            var otherAttributes = other.PeekAttributes();
 
             if (attributes.Length != otherAttributes.Length)
             {
@@ -1452,10 +1488,66 @@ namespace AngleSharp.Dom
             //TODO
         }
 
+        private static String GetDefaultName(NodeType type) => type switch
+        {
+            NodeType.Text => "#text",
+            NodeType.Comment => "#comment",
+            NodeType.Document => "#document",
+            NodeType.DocumentFragment => "#document-fragment",
+            _ => String.Empty,
+        };
+
+        private Boolean IsInTreeOf(Document document)
+        {
+            var root = this;
+
+            while (root._parent is not null)
+            {
+                root = root._parent;
+            }
+
+            return Object.ReferenceEquals(root, document);
+        }
+
+        // Writes are rare and locked; reads of a ConditionalWeakTable are safe alongside them.
+        // The table holds its keys weakly, so a value is collected together with its node.
+        private static void SetExplicitBaseUrl(Node node, Url? url)
+        {
+            var table = _explicitBaseUrls ?? Interlocked.CompareExchange(ref _explicitBaseUrls, new ConditionalWeakTable<Node, Url>(), null) ?? _explicitBaseUrls!;
+
+            lock (table)
+            {
+                table.Remove(node);
+
+                if (url is not null)
+                {
+                    table.Add(node, url);
+                }
+            }
+        }
+
+        private static void SetCustomName(Node node, String name)
+        {
+            var table = _customNames ?? Interlocked.CompareExchange(ref _customNames, new ConditionalWeakTable<Node, String>(), null) ?? _customNames!;
+
+            lock (table)
+            {
+                table.Remove(node);
+                table.Add(node, name);
+            }
+        }
+
         /// <inheritdoc />
         protected void CloneNode(Node target, Document owner, Boolean deep)
         {
-            target._baseUri = _baseUri;
+            if (_type == NodeType.Document)
+            {
+                ((Document)target).ExplicitBaseUrl = ((Document)this).ExplicitBaseUrl;
+            }
+            else if (_explicitBaseUrls is { } explicitBaseUrls && explicitBaseUrls.TryGetValue(this, out var url))
+            {
+                SetExplicitBaseUrl(target, url);
+            }
 
             if (deep && _children.Length > 0)
             {

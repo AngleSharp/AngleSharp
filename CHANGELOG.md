@@ -8,6 +8,8 @@ Released on TBD.
 - Fixed a script starting once it has any parent instead of once it is in the document
 - Fixed parsing inconsistencies between streams, strings, buffers and bytes
 - Fixed `:scope` inside `:is()`, `:where()` and `:not()` referring to the document element instead of the query or `:has()` scope
+- Fixed `:not()` nested in another `:not()` making the whole selector invalid (Selectors 4 allows it)
+- Reduced the memory of parsed documents: no attribute map for elements without attributes, smaller nodes, and a smaller child list for a single child
 
 # 1.11.2
 

@@ -24,12 +24,19 @@ namespace AngleSharp.Dom
         #region ctor
 
         internal ShadowRoot(Element host, ShadowRootMode mode)
-            : base(host.Owner, "#shadow-root", NodeType.DocumentFragment)
+            : base(host.Owner, NodeType.DocumentFragment)
         {
             _host = host;
             _styleSheets = this.CreateStyleSheets();
             _mode = mode;
         }
+
+        #endregion
+
+        #region Name
+
+        /// <inheritdoc />
+        public override String NodeName => "#shadow-root";
 
         #endregion
 
