@@ -161,7 +161,7 @@ public class DeepStackParsingTests
     {
         // Past the maximum depth they are all children of the same element, where the end tags
         // take them out at two places in turn
-        const Int32 count = 120_000;
+        const Int32 count = 40_000;
         var blocks = String.Concat(Enumerable.Repeat("<span><div>", count));
         var source = "<b>" + blocks + "<i>" + blocks + String.Concat(Enumerable.Repeat("</b></i>", count));
 

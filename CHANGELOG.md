@@ -1,6 +1,6 @@
 # 1.11.3
 
-Released on TBD.
+Released on Monday, December 21 2026.
 
 - Improved source generator for registration creation
 - Improved performance of parsing CSS selectors (pseudo-classes and `:has()`)
