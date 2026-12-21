@@ -36,7 +36,7 @@ namespace AngleSharp.Dom
                 return element.Prefix;
             }
 
-            foreach (var attr in element.Attributes)
+            foreach (var attr in element.PeekAttributes())
             {
                 if (attr.Prefix.Is(NamespaceNames.XmlNsPrefix) && attr.Value.Is(namespaceUri))
                 {
@@ -97,7 +97,7 @@ namespace AngleSharp.Dom
         /// <returns>True if the namespace URI could be located, otherwise false.</returns>
         public static Boolean TryLocateCustomNamespace(this IElement element, String prefix, out String? namespaceUri)
         {
-            foreach (var attr in element.Attributes)
+            foreach (var attr in element.PeekAttributes())
             {
                 if (attr.NamespaceUri.Is(NamespaceNames.XmlNsUri) && attr.Prefix.Is(NamespaceNames.XmlNsPrefix) && attr.LocalName.Is(prefix))
                 {
@@ -125,7 +125,7 @@ namespace AngleSharp.Dom
         /// <returns>True if the namespace URI could be located, otherwise false.</returns>
         public static Boolean TryLocateStandardNamespace(this IElement element, out String? namespaceUri)
         {
-            foreach (var attr in element.Attributes)
+            foreach (var attr in element.PeekAttributes())
             {
                 if (attr.Prefix is null && attr.LocalName.Is(NamespaceNames.XmlNsPrefix))
                 {
@@ -983,7 +983,7 @@ namespace AngleSharp.Dom
         public static IElement ClearAttr(this IElement element)
         {
             element = element ?? throw new ArgumentNullException(nameof(element));
-            element.Attributes.Clear();
+            element.PeekAttributes().Clear();
             return element;
         }
 
@@ -1427,7 +1427,7 @@ namespace AngleSharp.Dom
         /// <param name="element">The element to host the attribute.</param>
         /// <param name="name">The name of the attribute.</param>
         /// <returns>The attribute's value, if any.</returns>
-        internal static String? GetOwnAttribute(this Element element, String name) => element.Attributes.GetNamedItem(null, name)?.Value;
+        internal static String? GetOwnAttribute(this Element element, String name) => element.ExistingAttributes?.GetNamedItem(null, name)?.Value;
 
         /// <summary>
         /// Faster way of checking for a (known) attribute.
@@ -1435,7 +1435,16 @@ namespace AngleSharp.Dom
         /// <param name="element">The element to host the attribute.</param>
         /// <param name="name">The name of the attribute.</param>
         /// <returns>True if the attribute exists, otherwise false.</returns>
-        internal static Boolean HasOwnAttribute(this Element element, String name) => element.Attributes.GetNamedItem(null, name) != null;
+        internal static Boolean HasOwnAttribute(this Element element, String name) => element.ExistingAttributes?.GetNamedItem(null, name) != null;
+
+        /// <summary>
+        /// Gets the attributes of the element for a reader, without creating the map of an
+        /// element that has never had an attribute (see <see cref="Element.Attributes"/>).
+        /// </summary>
+        /// <param name="element">The element to read.</param>
+        /// <returns>The attributes, possibly a shared empty map.</returns>
+        internal static INamedNodeMap PeekAttributes(this IElement element) =>
+            element is Element el ? (INamedNodeMap?)el.ExistingAttributes ?? EmptyAttributeMap.Instance : element.Attributes;
 
         /// <summary>
         /// Easy way of getting the current absolute url from attributes.
@@ -1515,7 +1524,7 @@ namespace AngleSharp.Dom
             else
             {
                 // Removing the attribute is as observable as adding it was.
-                element.Attributes.RemoveNamedItemOrDefault(name);
+                element.ExistingAttributes?.RemoveNamedItemOrDefault(name);
             }
         }
 

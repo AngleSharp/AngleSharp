@@ -9,6 +9,7 @@ namespace AngleSharp.Dom
     using Html.Construction;
     using Html.Parser;
     using Html.Parser.Tokens.Struct;
+    using System.Runtime.CompilerServices;
     using System.Threading;
 
     /// <summary>
@@ -18,7 +19,10 @@ namespace AngleSharp.Dom
     {
         #region Fields
 
-        private readonly NamedNodeMap _attributes;
+        // Created on first need: most elements of a real page carry no attribute at all, and a
+        // map is an object per element that the tree keeps alive.
+        private NamedNodeMap? _attributes;
+        private readonly String _name;
         private readonly String _namespace;
         private readonly String? _prefix;
         private readonly String _localName;
@@ -38,12 +42,12 @@ namespace AngleSharp.Dom
 
         /// <inheritdoc />
         public Element(Document owner, String name, String localName, String? prefix, String namespaceUri, NodeFlags flags = NodeFlags.None)
-            : base(owner, name, NodeType.Element, flags)
+            : base(owner, NodeType.Element, flags)
         {
+            _name = name ?? String.Empty;
             _localName = localName;
             _prefix = prefix;
             _namespace = namespaceUri;
-            _attributes = new NamedNodeMap(this);
         }
 
         #endregion
@@ -52,7 +56,25 @@ namespace AngleSharp.Dom
 
         internal IBrowsingContext Context => Owner?.Context!;
 
-        internal NamedNodeMap Attributes => _attributes;
+        /// <summary>
+        /// Gets the attributes, creating the map if the element has none yet. Readers that only
+        /// look use <see cref="ExistingAttributes"/> or <see cref="ElementExtensions.PeekAttributes"/> instead.
+        /// </summary>
+        internal NamedNodeMap Attributes => _attributes ?? CreateAttributes();
+
+        /// <summary>
+        /// Gets the attributes if the element has ever had one, otherwise null.
+        /// </summary>
+        internal NamedNodeMap? ExistingAttributes => _attributes;
+
+        // A parsed document is read from several threads at once, and the first write to an
+        // element without attributes can race a reader asking for the map: all must get one.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private NamedNodeMap CreateAttributes()
+        {
+            var created = new NamedNodeMap(this);
+            return Interlocked.CompareExchange(ref _attributes, created, null) ?? created;
+        }
 
         #endregion
 
@@ -133,7 +155,10 @@ namespace AngleSharp.Dom
         }
 
         /// <inheritdoc />
-        public String TagName => NodeName;
+        public String TagName => _name;
+
+        /// <inheritdoc />
+        public sealed override String NodeName => _name;
 
         /// <inheritdoc />
         public ISourceReference? SourceReference { get; set; }
@@ -295,7 +320,7 @@ namespace AngleSharp.Dom
             }
         }
 
-        INamedNodeMap IElement.Attributes => _attributes;
+        INamedNodeMap IElement.Attributes => Attributes;
 
         /// <inheritdoc />
         public Boolean IsFocused
@@ -402,7 +427,7 @@ namespace AngleSharp.Dom
                 name = name.HtmlLower();
             }
 
-            return _attributes.GetNamedItem(name) != null;
+            return _attributes?.GetNamedItem(name) != null;
         }
 
         /// <inheritdoc />
@@ -413,7 +438,7 @@ namespace AngleSharp.Dom
                 name = name.HtmlLower();
             }
 
-            return _attributes.GetNamedItem(name) != null;
+            return _attributes?.GetNamedItem(name) != null;
         }
 
         /// <inheritdoc />
@@ -424,7 +449,7 @@ namespace AngleSharp.Dom
                 namespaceUri = null;
             }
 
-            return _attributes.GetNamedItem(namespaceUri, localName) != null;
+            return _attributes?.GetNamedItem(namespaceUri, localName) != null;
         }
 
         /// <inheritdoc />
@@ -435,7 +460,7 @@ namespace AngleSharp.Dom
                 name = name.HtmlLower();
             }
 
-            return _attributes.GetNamedItem(name)?.Value;
+            return _attributes?.GetNamedItem(name)?.Value;
         }
 
         /// <inheritdoc />
@@ -446,7 +471,7 @@ namespace AngleSharp.Dom
                 namespaceUri = null;
             }
 
-            return _attributes.GetNamedItem(namespaceUri, localName)?.Value;
+            return _attributes?.GetNamedItem(namespaceUri, localName)?.Value;
         }
 
         /// <inheritdoc />
@@ -467,7 +492,7 @@ namespace AngleSharp.Dom
                 // https://dom.spec.whatwg.org/#dom-element-setattribute - looked up by qualified
                 // name, so setAttribute("xlink:href") changes the namespaced attribute the parser
                 // created rather than adding a second one named alike.
-                _attributes.SetValue(name, value);
+                Attributes.SetValue(name, value);
             }
             else
             {
@@ -484,7 +509,7 @@ namespace AngleSharp.Dom
 
                 // Matched by namespace and local name, never by qualified name, so a namespaced
                 // attribute cannot replace a plain one of the same local name.
-                _attributes.SetValue(namespaceUri, prefix, localName, value, false);
+                Attributes.SetValue(namespaceUri, prefix, localName, value, false);
             }
             else
             {
@@ -500,8 +525,9 @@ namespace AngleSharp.Dom
         /// <param name="attr">The attribute to add.</param>
         public void AddAttribute(Attr attr)
         {
-            attr.Container = _attributes;
-            _attributes.FastAddItem(attr);
+            var attributes = Attributes;
+            attr.Container = attributes;
+            attributes.FastAddItem(attr);
         }
 
         /// <inheritdoc />
@@ -512,7 +538,7 @@ namespace AngleSharp.Dom
                 name = name.HtmlLower();
             }
 
-            return _attributes.RemoveNamedItemOrDefault(name) != null;
+            return _attributes?.RemoveNamedItemOrDefault(name) != null;
         }
 
         /// <inheritdoc />
@@ -523,7 +549,7 @@ namespace AngleSharp.Dom
                 namespaceUri = null;
             }
 
-            return _attributes.RemoveNamedItemOrDefault(namespaceUri, localName) != null;
+            return _attributes?.RemoveNamedItemOrDefault(namespaceUri, localName) != null;
         }
 
         /// <inheritdoc />
@@ -593,7 +619,7 @@ namespace AngleSharp.Dom
         {
             var attrs = _attributes;
 
-            if (attrs.Length > 0)
+            if (attrs is { Length: > 0 })
             {
                 var observers = Owner.AttributeObservers;
 
@@ -772,13 +798,17 @@ namespace AngleSharp.Dom
             CustomElementRegistry.CopyIsValue(this, element);
             CloneNode(element, owner, deep);
 
-            element._attributes.Reserve(_attributes.Length);
-
-            foreach (var attribute in _attributes.Items)
+            if (_attributes is { Length: > 0 } attributes)
             {
-                var attr = new Attr(attribute.Prefix, attribute.LocalName, attribute.Value, attribute.NamespaceUri);
-                attr.Container = element._attributes;
-                element._attributes.FastAddItem(attr);
+                var copies = element.Attributes;
+                copies.Reserve(attributes.Length);
+
+                foreach (var attribute in attributes.Items)
+                {
+                    var attr = new Attr(attribute.Prefix, attribute.LocalName, attribute.Value, attribute.NamespaceUri);
+                    attr.Container = copies;
+                    copies.FastAddItem(attr);
+                }
             }
 
             owner.TrackConstructedElement(element);
@@ -796,20 +826,20 @@ namespace AngleSharp.Dom
 
         StringOrMemory IConstructableElement.LocalName => _localName;
 
-        IConstructableNamedNodeMap IConstructableElement.Attributes => _attributes;
+        IConstructableNamedNodeMap IConstructableElement.Attributes => (IConstructableNamedNodeMap?)_attributes ?? EmptyAttributeMap.Instance;
 
         StringOrMemory IConstructableElement.NamespaceUri => NamespaceUri ?? "";
 
         void IConstructableElement.SetAttribute(String? ns, StringOrMemory name, StringOrMemory value)
         {
             GetPrefixAndLocalName(name.ToString(), ref ns, out var prefix, out var localName);
-            _attributes.FastSetItem(ns, prefix, localName, Owner.GetConstructionString(value));
+            Attributes.FastSetItem(ns, prefix, localName, Owner.GetConstructionString(value));
         }
 
         void IConstructableElement.SetOwnAttribute(StringOrMemory name, StringOrMemory value)
         {
             var localName = Owner.GetConstructionString(name);
-            _attributes.FastSetItem(null, null, localName, Owner.GetConstructionString(value));
+            Attributes.FastSetItem(null, null, localName, Owner.GetConstructionString(value));
 
             if (localName.Is(AttributeNames.Id))
             {

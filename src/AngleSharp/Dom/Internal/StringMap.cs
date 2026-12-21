@@ -41,7 +41,7 @@ namespace AngleSharp.Dom
 
         public void Remove(String name)
         {
-            _parent.Attributes.RemoveNamedItemOrDefault(null, _prefix + Check(name));
+            _parent.ExistingAttributes?.RemoveNamedItemOrDefault(null, _prefix + Check(name));
         }
 
         public Boolean Contains(String name)
@@ -82,7 +82,7 @@ namespace AngleSharp.Dom
 
         public IEnumerator<KeyValuePair<String, String>> GetEnumerator()
         {
-            foreach (var attr in _parent.Attributes)
+            foreach (var attr in _parent.PeekAttributes())
             {
                 if (attr.NamespaceUri is null && attr.Name.StartsWith(_prefix, StringComparison.OrdinalIgnoreCase))
                 {

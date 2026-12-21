@@ -25,13 +25,13 @@ namespace AngleSharp.Dom
 
         #region ctor
 
-        internal CharacterData(Document owner, String name, NodeType type)
-            : this(owner, name, type, String.Empty)
+        internal CharacterData(Document owner, NodeType type)
+            : this(owner, type, String.Empty)
         {
         }
 
-        internal CharacterData(Document owner, String name, NodeType type, String content)
-            : base(owner, name, type)
+        internal CharacterData(Document owner, NodeType type, String content)
+            : base(owner, type)
         {
             _content = content;
         }
