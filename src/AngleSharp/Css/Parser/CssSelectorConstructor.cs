@@ -704,12 +704,9 @@ namespace AngleSharp.Css.Parser
         {
             if (_function!.Finished(token))
             {
+                // Selectors 4 takes a complex selector list in :not(), a :not() included; the
+                // Selectors 3 rule against nesting it was the only one barring it here.
                 var sel = _function.Produce();
-
-                if (_nested && _function is NotFunctionState)
-                {
-                    sel = null;
-                }
 
                 _function = null;
                 _state = State.Data;
