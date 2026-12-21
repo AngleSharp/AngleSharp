@@ -171,6 +171,24 @@ internal sealed class WritableTextSource : ITextSource
         set => _index = value;
     }
 
+    /// <summary>
+    /// Gets the underlying stream while nothing has been read from it, otherwise null - also
+    /// for a source made from text.
+    /// </summary>
+    internal Stream UnreadStream => _baseStream is not null && !_finished && _index == 0 && _content is { Length: 0 } ? _baseStream : null;
+
+    /// <summary>
+    /// Gets if the encoding can no longer change: given as certain, or found in a byte order
+    /// mark.
+    /// </summary>
+    internal Boolean IsEncodingCertain => _confidence == EncodingConfidence.Certain;
+
+    /// <summary>
+    /// Gets if a byte order mark at the start of the stream decides the encoding - which it
+    /// does over a certain encoding too, unless that was given as certain from the outset.
+    /// </summary>
+    internal Boolean DetectsByteOrderMark => _detectByteOrderMark;
+
     #endregion
 
     #region Disposable

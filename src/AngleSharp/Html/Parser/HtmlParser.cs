@@ -404,25 +404,46 @@ namespace AngleSharp.Html.Parser
 
         private IHtmlDocument Parse(HtmlDocument document, String? stopAt = null)
         {
-            var parser = CreateBuilder(document, stopAt);
             InvokeHtmlParseEvent(document, completed: false);
+
+            // Before the builder, whose tokenizer picks how to read the source when it is made,
+            // and after the event: the time a stream takes to arrive is part of the parse
+            if (ReadsWhole(document, stopAt))
+            {
+                document.Source.ReadStreamToEnd();
+            }
+
+            var parser = CreateBuilder(document, stopAt);
             var options = GetOptions(document);
             parser.Parse(options);
             parser.Release(options);
+            document.Source.ReleaseStreamBytes();
             InvokeHtmlParseEvent(document, completed: true);
             return document;
         }
 
         private async Task<IHtmlDocument> ParseAsync(HtmlDocument document, CancellationToken cancel, String? stopAt = null)
         {
-            var parser = CreateBuilder(document, stopAt);
             InvokeHtmlParseEvent(document, completed: false);
+
+            if (ReadsWhole(document, stopAt))
+            {
+                await document.Source.ReadStreamToEndAsync(cancel).ConfigureAwait(false);
+            }
+
+            var parser = CreateBuilder(document, stopAt);
             var options = GetOptions(document);
             await parser.ParseAsync(options, null, cancel).ConfigureAwait(false);
             parser.Release(options);
+            document.Source.ReleaseStreamBytes();
             InvokeHtmlParseEvent(document, completed: true);
             return document;
         }
+
+        // Without scripting (as GetOptions decides it) nothing writes into the source while it
+        // is parsed, so a stream can be read whole first - unless only its head is wanted.
+        private Boolean ReadsWhole(HtmlDocument document, String? stopAt) =>
+            stopAt is null && !(_options.IsScripting && !document.IsScriptingDisabled);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void InvokeHtmlParseEvent(HtmlDocument document, Boolean completed)
