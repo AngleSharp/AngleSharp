@@ -333,12 +333,30 @@ namespace AngleSharp.Core.Tests.Css
 
         [TestCase("div:has(:scope ~ p)")]
         [TestCase("div:has(:scope.x ~ p)")]
+        [TestCase("div:has(:is(:scope) ~ p)")]
+        [TestCase("div:has(:where(:scope.x) ~ p)")]
         public void ParseSelector_HasWithScopeInArgument_ReachesFollowingSiblings(String text)
         {
             // Only an argument that mentions :scope can reach outside the subtree of the anchor
             var document = "<div class=x></div><p></p>".ToHtmlDocument();
 
             Assert.AreEqual(1, document.QuerySelectorAll(text).Length);
+        }
+
+        [TestCase(":is(:scope) > p", "b")]
+        [TestCase(":where(:scope, .other) > p", "b")]
+        [TestCase(":not(:scope) > p", "c")]
+        [TestCase(":is(:scope > p, .other)", "b")]
+        public void QuerySelectorAll_WithScopeInsideFunction_UsesTheQueryScope(String text, String expected)
+        {
+            // Selectors 4: the argument of :is(), :where() and :not() has the same scoping root
+            // as the selector it is in, not the document element.
+            var document = "<div id=a><p id=b></p><section><p id=c></p></section></div>".ToHtmlDocument();
+            var scope = document.GetElementById("a");
+
+            var result = scope.QuerySelectorAll(text);
+
+            Assert.AreEqual(expected, String.Join(",", System.Linq.Enumerable.Select(result, m => m.Id)));
         }
     }
 }
