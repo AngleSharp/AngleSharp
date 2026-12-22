@@ -26,6 +26,9 @@ Released on TBD.
 - Fixed `Closest` not using the element itself as `:scope`
 - Fixed repeated namespace prefixes such as `*|*|*` being accepted and long combinator chains
 - Fixed multipart and JSON form submissions not escaping names
+- Fixed the `is` value of a customized built-in element being serialized unescaped
+- Fixed `MinifyMarkupFormatter` writing kept empty attribute values unquoted
+- Fixed `plaintext` elements escaping their content when serialized
 
 # 1.11.3
 
