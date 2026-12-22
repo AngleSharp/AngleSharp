@@ -3252,7 +3252,7 @@ namespace AngleSharp.Html.Parser
 
             while (isOpen)
             {
-                if (node.LocalName.Is(TagNames.Li))
+                if (IsHtmlElement(node, TagNames.Li))
                 {
                     var temp = StructHtmlToken.Close(node.LocalName);
                     InBody(ref temp);
@@ -3290,7 +3290,7 @@ namespace AngleSharp.Html.Parser
 
             while (isOpen)
             {
-                if (node.LocalName.IsOneOf(TagNames.Dd, TagNames.Dt))
+                if (IsHtmlElement(node, TagNames.Dd) || IsHtmlElement(node, TagNames.Dt))
                 {
                     var temp = StructHtmlToken.Close(node.LocalName);
                     InBody(ref temp);
@@ -3589,7 +3589,7 @@ namespace AngleSharp.Html.Parser
 
             while (node is not null)
             {
-                if (node.LocalName.Is(tag.Name))
+                if (IsHtmlElement(node, tag.Name))
                 {
                     GenerateImpliedEndTagsExceptFor(tag.Name);
 
@@ -3848,8 +3848,8 @@ namespace AngleSharp.Html.Parser
 
                     // Foreign elements have the name of their tag, or its SVG spelling
                     if (_openIndex is not null &&
-                        !_openIndex.IsAbove(tagName, OpenElementBoundary.Html) &&
-                        !_openIndex.IsAbove(tagName.SanatizeSvgTagName(), OpenElementBoundary.Html))
+                        !_openIndex.IsForeignAbove(tagName, OpenElementBoundary.Html) &&
+                        !_openIndex.IsForeignAbove(tagName.SanatizeSvgTagName(), OpenElementBoundary.Html))
                     {
                         Home(ref token);
                         return;
@@ -3975,6 +3975,14 @@ namespace AngleSharp.Html.Parser
         #region Scope
 
         /// <summary>
+        /// Gets if the node is the HTML element of the given name. What the spec looks for on
+        /// the stack of open elements by tag name - in a scope, to pop up to, to close - is an
+        /// HTML element: an SVG or MathML element of the same local name is no match.
+        /// </summary>
+        private static Boolean IsHtmlElement(IConstructableElement node, StringOrMemory tagName) =>
+            (node.Flags & NodeFlags.HtmlMember) != NodeFlags.None && node.LocalName.Is(tagName);
+
+        /// <summary>
         /// Determines if the given tag name is in the global scope.
         /// </summary>
         /// <param name="tagName">The tag name to check.</param>
@@ -3990,7 +3998,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(tagName))
+                if (IsHtmlElement(node, tagName))
                 {
                     return true;
                 }
@@ -4018,7 +4026,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (tags.Contains(node.LocalName))
+                if ((node.Flags & NodeFlags.HtmlMember) != NodeFlags.None && tags.Contains(node.LocalName))
                 {
                     return true;
                 }
@@ -4046,7 +4054,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(TagNames.Li))
+                if (IsHtmlElement(node, TagNames.Li))
                 {
                     return true;
                 }
@@ -4083,11 +4091,11 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(p))
+                if (IsHtmlElement(node, p))
                 {
                     return true;
                 }
-                else if (node.Flags.HasFlag(NodeFlags.Scoped) || node.LocalName.Is(TagNames.Button))
+                else if (node.Flags.HasFlag(NodeFlags.Scoped) || IsHtmlElement(node, TagNames.Button))
                 {
                     return false;
                 }
@@ -4111,7 +4119,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (tags.Contains(node.LocalName))
+                if ((node.Flags & NodeFlags.HtmlMember) != NodeFlags.None && tags.Contains(node.LocalName))
                 {
                     return true;
                 }
@@ -4140,7 +4148,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(tagName))
+                if (IsHtmlElement(node, tagName))
                 {
                     return true;
                 }
@@ -4164,7 +4172,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(tagName))
+                if (IsHtmlElement(node, tagName))
                 {
                     return true;
                 }
@@ -4323,7 +4331,7 @@ namespace AngleSharp.Html.Parser
 
             for (var i = 0; i < _openElements.Count; i++)
             {
-                if (_openElements[i].LocalName.Is(tagName))
+                if (IsHtmlElement(_openElements[i], tagName))
                 {
                     return true;
                 }
@@ -5123,7 +5131,7 @@ namespace AngleSharp.Html.Parser
         {
             var node = CurrentNode;
 
-            while (!node.LocalName.Is(tagName) && !(node is HtmlHtmlElement || node is HtmlTemplateElement))
+            while (!IsHtmlElement(node, tagName) && !(node is HtmlHtmlElement || node is HtmlTemplateElement))
             {
                 CloseCurrentNode();
                 node = CurrentNode;
@@ -5137,7 +5145,8 @@ namespace AngleSharp.Html.Parser
         {
             var node = CurrentNode;
 
-            while (!tags.Contains(node.LocalName) && !node.LocalName.IsOneOf(TagNames.Html, TagNames.Template))
+            while (!((node.Flags & NodeFlags.HtmlMember) != NodeFlags.None &&
+                (tags.Contains(node.LocalName) || node.LocalName.IsOneOf(TagNames.Html, TagNames.Template))))
             {
                 CloseCurrentNode();
                 node = CurrentNode;
