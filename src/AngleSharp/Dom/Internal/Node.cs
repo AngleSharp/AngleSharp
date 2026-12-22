@@ -297,11 +297,12 @@ namespace AngleSharp.Dom
 
         internal void ReplaceAll(Node? node, Boolean suppressObservers)
         {
-            var document = Owner;
+            // the owning document, since a document node has no owner but adopts all the same
+            var document = OwningDocument;
 
             if (node is not null)
             {
-                document.AdoptNode(node);
+                document?.AdoptNode(node);
             }
 
             var removedNodes = new NodeList();
@@ -326,9 +327,11 @@ namespace AngleSharp.Dom
                 RemoveChild(removedNodes[i], true);
             }
 
-            for (var i = 0; i < addedNodes.Length; i++)
+            if (node is not null)
             {
-                InsertBefore(addedNodes[i], null, true, suppressBaseUrlUpdates: this is Html.Dom.HtmlTemplateElement);
+                // a fragment is inserted as a whole, which empties it; inserting its children one by
+                // one left each of them listed in the fragment as well
+                InsertBefore(node, null, true, suppressBaseUrlUpdates: this is Html.Dom.HtmlTemplateElement);
             }
 
             if (!suppressObservers)
@@ -530,7 +533,7 @@ namespace AngleSharp.Dom
             if (node.IsInsertable())
             {
                 var referenceChild = child.NextSibling;
-                var document = Owner;
+                var document = OwningDocument;
 
                 if (this is IDocument parent && IsChangeForbidden(node, parent, child))
                 {
@@ -542,6 +545,29 @@ namespace AngleSharp.Dom
                     referenceChild = node.NextSibling;
                 }
 
+                // The record describes the tree before the replacement: once it ran, the child
+                // has no previous sibling and a fragment has handed over all of its children.
+                var reported = !suppressObservers && document is not null && document.HasMutationObservers;
+                var previousSibling = reported ? child.PreviousSibling : null;
+
+                if (previousSibling is not null && Object.ReferenceEquals(previousSibling, node))
+                {
+                    previousSibling = node.PreviousSibling;
+                }
+                var addedNodes = reported ? new NodeList() : null;
+
+                if (addedNodes is not null)
+                {
+                    if (node._type == NodeType.DocumentFragment)
+                    {
+                        addedNodes.AddRange(node._children);
+                    }
+                    else
+                    {
+                        addedNodes.Add(node);
+                    }
+                }
+
                 document?.AdoptNode(node);
                 RemoveChild(child, true);
                 InsertBefore(node, referenceChild, true);
@@ -550,28 +576,15 @@ namespace AngleSharp.Dom
                 {
                     // The replacement is what decided a mutation happened: the remove and the
                     // insert above ran suppressed precisely so this reports once.
-                    var owningDocument = OwningDocument;
-                    owningDocument?.MarkMutated();
+                    document?.MarkMutated();
 
-                    if (owningDocument is not null && owningDocument.HasMutationObservers)
+                    if (reported)
                     {
-                        var addedNodes = new NodeList();
-                        var removedNodes = new NodeList { child };
-
-                        if (node._type == NodeType.DocumentFragment)
-                        {
-                            addedNodes.AddRange(node._children);
-                        }
-                        else
-                        {
-                            addedNodes.Add(node);
-                        }
-
-                        owningDocument.QueueMutation(MutationRecord.ChildList(
+                        document!.QueueMutation(MutationRecord.ChildList(
                             target: this,
                             addedNodes: addedNodes,
-                            removedNodes: removedNodes,
-                            previousSibling: child.PreviousSibling,
+                            removedNodes: new NodeList { child },
+                            previousSibling: previousSibling,
                             nextSibling: referenceChild));
                     }
                 }

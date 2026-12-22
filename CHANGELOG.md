@@ -4,6 +4,17 @@ Released on TBD.
 
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `PrettyMarkupFormatter` not escaping preserved text and throwing for preserved text at the root
+- Fixed the pooled tokenizer buffer moving the wrong number of characters when removing text and reading past its array
+- Fixed `MemoryCookieProvider` throwing on short `expires` values
+- Fixed `ReplaceChildren` with a `DocumentFragment` leaving its nodes in the fragment
+- Fixed the mutation record of `ReplaceChild` missing the added nodes of a fragment and the previous sibling
+- Fixed setting `OuterHtml` of an element in a `DocumentFragment`, shadow root, or template content
+- Fixed setting `InnerHtml` of a `template` appending to its content instead of replacing it
+- Fixed an attribute replaced by `SetNamedItem` still belonging to its former element
+- Fixed form submission leaving out controls associated from outside the form with the `form` attribute
+- Fixed `frame-ancestors` and `X-Frame-Options: SAMEORIGIN` letting a frame be shown in an ancestor with an opaque origin
+- Fixed `RefreshMetaHandler` ignoring its predicate and throwing on wrong input
 
 # 1.11.3
 

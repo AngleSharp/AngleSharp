@@ -34,5 +34,34 @@ namespace AngleSharp.Core.Tests.Library
             Assert.IsNotNull(request);
             Assert.AreEqual(expectedQuery, request.Target.Query);
         }
+
+        [Test]
+        public void SubmissionIncludesControlsAssociatedFromOutsideTheForm()
+        {
+            var document = ("<input name=before value=0 form=f>" +
+                "<form id=f action='https://example.com/submit'><input name=inside value=1></form>" +
+                "<input name=after value=2 form=f><input name=other value=3>" +
+                "<select name=choice form=f><option value=c selected>C</option></select>").ToHtmlDocument();
+            var form = document.QuerySelector<IHtmlFormElement>("form");
+
+            var request = form.GetSubmission();
+
+            Assert.AreEqual(4, form.Elements.Length);
+            Assert.AreEqual("before=0&inside=1&after=2&choice=c", request.Target.Query);
+        }
+
+        [Test]
+        public void SubmissionIncludesControlsAssociatedInsideAShadowTree()
+        {
+            var document = "<div id=host></div>".ToHtmlDocument();
+            var shadow = document.GetElementById("host").AttachShadow();
+            shadow.InnerHtml = "<form id=f action='https://example.com/submit'><input name=inside value=1></form><input name=after value=2 form=f>";
+            var form = (IHtmlFormElement)shadow.FirstChild;
+
+            var request = form.GetSubmission();
+
+            Assert.AreSame(form, shadow.LastChild is IHtmlInputElement after ? after.Form : null);
+            Assert.AreEqual("inside=1&after=2", request.Target.Query);
+        }
     }
 }

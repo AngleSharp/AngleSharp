@@ -190,6 +190,24 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual(result.Replace(Environment.NewLine, "\n"), output);
         }
 
+        [Test]
+        public void PreservedTextIsEscaped()
+        {
+            var document = "<pre><code>if (a &lt; b &amp;&amp; c &gt; d)\n{&nbsp;}</code></pre>".ToHtmlDocument();
+            var code = document.QuerySelector("code");
+            var output = code.ToHtml(new PrettyMarkupFormatter(new[] { code }));
+            Assert.AreEqual("\n<code>if (a &lt; b &amp;&amp; c &gt; d)\n{&nbsp;}</code>", output);
+        }
+
+        [Test]
+        public void PreservedTextAtRootIndentationDoesNotThrow()
+        {
+            var document = "<pre>line1\nline2\n</pre>".ToHtmlDocument();
+            var pre = document.QuerySelector("pre");
+            var output = pre.FirstChild.ToHtml(new PrettyMarkupFormatter(new[] { pre }));
+            Assert.AreEqual("line1\nline2", output);
+        }
+
         private static String Print(IDocument document, IEnumerable<INode> toPreserve)
         {
             return document.ToHtml(new PrettyMarkupFormatter(toPreserve));
