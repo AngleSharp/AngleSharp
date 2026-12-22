@@ -3833,7 +3833,9 @@ namespace AngleSharp.Html.Parser
                     var tagName = token.Name;
                     var node = CurrentNode;
 
-                    if (node is IConstructableScriptElement script)
+                    // Only a script end tag finishes a script here; any other end tag walks the
+                    // open elements below like for every other foreign element.
+                    if (node is IConstructableScriptElement script && tagName.Is(TagNames.Script))
                     {
                         HandleScript(script);
                         return;
@@ -3905,15 +3907,15 @@ namespace AngleSharp.Html.Parser
                     _deepest = Math.Max(_deepest, depth);
                 }
 
+                // A self-closing element is never pushed, which already is the spec's "pop the
+                // current node". That includes an SVG script/: its script end tag steps only pop
+                // the element itself and process it, and SVG scripts are not run here. Sending a
+                // synthesized </script> through Foreign instead walked the open elements and
+                // closed an ancestor script together with everything inside it.
                 if (!selfClosing)
                 {
                     PushOpenElement(node, depth, parent);
                     _tokenizer.IsAcceptingCharacterData = true;
-                }
-                else if (tag.Name.Is(TagNames.Script))
-                {
-                    var temp = StructHtmlToken.Close(TagNames.Script);
-                    Foreign(ref temp);
                 }
             }
         }

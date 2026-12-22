@@ -1,3 +1,10 @@
+# 1.11.4
+
+Released on TBD.
+
+- Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
+- Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+
 # 1.11.3
 
 Released on Monday, December 21 2026.

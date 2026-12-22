@@ -92,9 +92,11 @@ namespace AngleSharp.Html.Parser.Tokens
         public Boolean IsSvg => IsStartTag(TagNames.Svg);
 
         /// <summary>
-        /// Gets if the token can be used with IsMathMLTIP properties.
+        /// Gets if the token can be used with IsMathMLTIP properties: a character token, or a
+        /// start tag other than mglyph and malignmark. Every other token at a MathML text
+        /// integration point - an end tag above all - follows the rules for foreign content.
         /// </summary>
-        public Boolean IsMathCompatible => (!IsStartTag("mglyph") && !IsStartTag("malignmark")) || _type == HtmlTokenType.Character;
+        public Boolean IsMathCompatible => (_type == HtmlTokenType.StartTag && !_name.Is("mglyph") && !_name.Is("malignmark")) || _type == HtmlTokenType.Character;
 
         /// <summary>
         /// Gets the type of the token.
