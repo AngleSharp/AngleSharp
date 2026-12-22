@@ -4,6 +4,7 @@ Released on TBD.
 
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed U+0000 in SVG or MathML content being dropped instead of becoming U+FFFD, and being kept at an HTML integration point instead of dropped
 
 # 1.11.3
 
