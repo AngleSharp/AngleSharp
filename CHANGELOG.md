@@ -4,6 +4,7 @@ Released on TBD.
 
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed fragments with an SVG or MathML `title`, `style`, `script` or similarly named context being parsed as text instead of markup
 
 # 1.11.3
 

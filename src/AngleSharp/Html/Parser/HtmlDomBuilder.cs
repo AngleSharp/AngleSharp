@@ -371,30 +371,36 @@ namespace AngleSharp.Html.Parser
 
             var tagName = context.LocalName;
 
-            if (tagName.IsOneOf(TagNames.Title, TagNames.Textarea))
+            // The tokenizer starts in a text state only for the HTML elements of these names.
+            // An SVG or MathML title, style, script, ... context keeps the data state: its
+            // content is markup, and treating it as text hid elements a browser creates.
+            if (context.Flags.HasFlag(NodeFlags.HtmlMember))
             {
-                _tokenizer.State = HtmlParseMode.RCData;
-            }
-            else if (tagName.IsOneOf(TagNames.Style, TagNames.Xmp, TagNames.Iframe, TagNames.NoEmbed))
-            {
-                _tokenizer.State = HtmlParseMode.Rawtext;
-            }
-            else if (tagName.Is(TagNames.Script))
-            {
-                _tokenizer.State = HtmlParseMode.Script;
-            }
-            else if (tagName.Is(TagNames.Plaintext))
-            {
-                _tokenizer.State = HtmlParseMode.Plaintext;
-            }
-            else if (tagName.Is(TagNames.NoScript) &&
-                     (options.IsScripting || context.Flags.HasFlag(NodeFlags.LiteralText)))
-            {
-                _tokenizer.State = HtmlParseMode.Rawtext;
-            }
-            else if (tagName.Is(TagNames.NoFrames) && !options.IsNotSupportingFrames)
-            {
-                _tokenizer.State = HtmlParseMode.Rawtext;
+                if (tagName.IsOneOf(TagNames.Title, TagNames.Textarea))
+                {
+                    _tokenizer.State = HtmlParseMode.RCData;
+                }
+                else if (tagName.IsOneOf(TagNames.Style, TagNames.Xmp, TagNames.Iframe, TagNames.NoEmbed))
+                {
+                    _tokenizer.State = HtmlParseMode.Rawtext;
+                }
+                else if (tagName.Is(TagNames.Script))
+                {
+                    _tokenizer.State = HtmlParseMode.Script;
+                }
+                else if (tagName.Is(TagNames.Plaintext))
+                {
+                    _tokenizer.State = HtmlParseMode.Plaintext;
+                }
+                else if (tagName.Is(TagNames.NoScript) &&
+                         (options.IsScripting || context.Flags.HasFlag(NodeFlags.LiteralText)))
+                {
+                    _tokenizer.State = HtmlParseMode.Rawtext;
+                }
+                else if (tagName.Is(TagNames.NoFrames) && !options.IsNotSupportingFrames)
+                {
+                    _tokenizer.State = HtmlParseMode.Rawtext;
+                }
             }
 
             var root = _elementFactory.Create(_document, TagNames.Html);
