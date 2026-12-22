@@ -4,6 +4,7 @@ Released on TBD.
 
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `<template>` after `</head>` going into the body instead of the head, and forms inside a template being blocked or closed by the form element pointer
 
 # 1.11.3
 
