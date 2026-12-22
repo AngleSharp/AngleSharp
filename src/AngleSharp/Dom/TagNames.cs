@@ -602,6 +602,11 @@ namespace AngleSharp.Dom
         public static readonly String Address = "address";
 
         /// <summary>
+        /// The search tag.
+        /// </summary>
+        public static readonly String Search = "search";
+
+        /// <summary>
         /// The article tag.
         /// </summary>
         public static readonly String Article = "article";
@@ -843,13 +848,13 @@ namespace AngleSharp.Dom
         {
             Ol, Ul, Dl, Fieldset, Button, Figcaption, Figure, Article, Aside, BlockQuote,
             Center, Address, Dialog, Dir, Summary, Details, Listing, Footer, Header, Nav,
-            Section, Menu, Hgroup, Main, Pre
+            Section, Menu, Hgroup, Main, Pre, Search
         };
 
         internal static readonly HashSet<StringOrMemory> AllBody = new (WellKnownNameComparer.Instance)
         {
             Ol, Dl, Fieldset, Figcaption, Figure, Article, Aside, BlockQuote, Center, Address,
-            Dialog, Dir, Summary, Details, Main, Footer, Header, Nav, Section, Menu, Hgroup
+            Dialog, Dir, Summary, Details, Main, Footer, Header, Nav, Section, Menu, Hgroup, Search
         };
 
         internal static readonly HashSet<StringOrMemory> AllBodyObsolete = new (WellKnownNameComparer.Instance)
