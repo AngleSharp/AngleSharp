@@ -865,11 +865,18 @@ namespace AngleSharp.Dom
             }
 #endif
 
-            var end = ParentElement;
+            var walk = new SerializationWalk(this);
 
-            foreach (var node in this.GetDescendantsAndSelf())
+            while (walk.MoveNext())
             {
-                if (node is IComment comment)
+                var node = walk.Current;
+
+                if (walk.IsClosing)
+                {
+                    var closed = (IElement)node;
+                    writer.Write(formatter.CloseTag(closed, closed.Flags.HasFlag(NodeFlags.SelfClosing)));
+                }
+                else if (node is IComment comment)
                 {
                     writer.Write(formatter.Comment(comment));
                 }
@@ -902,27 +909,6 @@ namespace AngleSharp.Dom
                     {
                         writer.Write(Symbols.LineFeed);
                     }
-
-                    if (element is Html.Dom.IHtmlTemplateElement template)
-                    {
-                        template.Content.ToHtml(writer, formatter);
-                    }
-
-                    if (!node.HasChildNodes)
-                    {
-                        writer.Write(formatter.CloseTag(element, selfClosing));
-                    }
-                }
-
-                if (!node.HasChildNodes && node.NextSibling is null)
-                {
-                    var p = node.ParentElement;
-
-                    while (p != end)
-                    {
-                        writer.Write(formatter.CloseTag(p!, p!.Flags.HasFlag(NodeFlags.SelfClosing)));
-                        p = p.NextSibling is null ? p.ParentElement : end;
-                    }
                 }
             }
         }
@@ -936,11 +922,18 @@ namespace AngleSharp.Dom
         private void WriteHtml(TextWriter writer)
         {
             var formatter = Html.HtmlMarkupFormatter.Instance;
-            var end = ParentElement;
+            var walk = new SerializationWalk(this);
 
-            foreach (var node in this.GetDescendantsAndSelf())
+            while (walk.MoveNext())
             {
-                if (node is IComment comment)
+                var node = walk.Current;
+
+                if (walk.IsClosing)
+                {
+                    var closed = (IElement)node;
+                    Html.HtmlMarkupFormatter.WriteCloseTag(writer, closed, closed.Flags.HasFlag(NodeFlags.SelfClosing));
+                }
+                else if (node is IComment comment)
                 {
                     writer.Write(formatter.Comment(comment));
                 }
@@ -981,31 +974,109 @@ namespace AngleSharp.Dom
                     {
                         writer.Write(Symbols.LineFeed);
                     }
-
-                    if (element is Html.Dom.IHtmlTemplateElement template)
-                    {
-                        template.Content.ToHtml(writer, formatter);
-                    }
-
-                    if (!node.HasChildNodes)
-                    {
-                        Html.HtmlMarkupFormatter.WriteCloseTag(writer, element, selfClosing);
-                    }
-                }
-
-                if (!node.HasChildNodes && node.NextSibling is null)
-                {
-                    var p = node.ParentElement;
-
-                    while (p != end)
-                    {
-                        Html.HtmlMarkupFormatter.WriteCloseTag(writer, p!, p!.Flags.HasFlag(NodeFlags.SelfClosing));
-                        p = p.NextSibling is null ? p.ParentElement : end;
-                    }
                 }
             }
         }
 #endif
+
+        /// <summary>
+        /// Walks a subtree in the order it is serialized, a template's content before its own
+        /// children, yielding every element once more where its end tag goes. The walk keeps its
+        /// own stack: a template's content is a tree of its own, and serializing it by a call per
+        /// template nested inside another overflowed the stack on a deep enough nesting.
+        /// </summary>
+        private struct SerializationWalk
+        {
+            private Node? _start;
+            private Frame[] _frames;
+            private Int32 _depth;
+
+            public SerializationWalk(Node start)
+            {
+                _start = start;
+                _frames = new Frame[8];
+                _depth = 0;
+                Current = start;
+                IsClosing = false;
+            }
+
+            public Node Current { get; private set; }
+
+            public Boolean IsClosing { get; private set; }
+
+            public Boolean MoveNext()
+            {
+                if (_start is not null)
+                {
+                    Enter(_start);
+                    _start = null;
+                    return true;
+                }
+
+                while (_depth > 0)
+                {
+                    ref var frame = ref _frames[_depth - 1];
+                    var children = frame.Container._children;
+
+                    if (frame.Index < children.Length)
+                    {
+                        Enter(children[frame.Index++]);
+                        return true;
+                    }
+
+                    var closing = frame.Closing;
+                    frame = default;
+                    _depth--;
+
+                    if (closing is not null)
+                    {
+                        Current = closing;
+                        IsClosing = true;
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            private void Enter(Node node)
+            {
+                Current = node;
+                IsClosing = false;
+
+                if (node is Element element)
+                {
+                    // every element gets its end tag once its children are done, even without any
+                    Push(element, element);
+
+                    if (element is Html.Dom.HtmlTemplateElement template)
+                    {
+                        Push((Node)template.Content, null);
+                    }
+                }
+                else if (node._children.Length > 0)
+                {
+                    Push(node, null);
+                }
+            }
+
+            private void Push(Node container, Element? closing)
+            {
+                if (_depth == _frames.Length)
+                {
+                    Array.Resize(ref _frames, _depth * 2);
+                }
+
+                _frames[_depth++] = new Frame { Container = container, Closing = closing };
+            }
+
+            private struct Frame
+            {
+                public Node Container;
+                public Element? Closing;
+                public Int32 Index;
+            }
+        }
 
         /// <inheritdoc />
         public INode AppendChild(INode child) => this.PreInsert(child, null);

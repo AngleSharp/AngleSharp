@@ -15,6 +15,17 @@ Released on TBD.
 - Fixed form submission leaving out controls associated from outside the form with the `form` attribute
 - Fixed `frame-ancestors` and `X-Frame-Options: SAMEORIGIN` letting a frame be shown in an ancestor with an opaque origin
 - Fixed `RefreshMetaHandler` ignoring its predicate and throwing on wrong input
+- Fixed redirects skipping the request filter, forwarding `Authorization` to another origin, and throwing without a `Location`
+- Fixed same-origin CORS fetches following cross-origin redirects without CORS
+- Fixed same-origin CORS resource requests ignoring credential, cookie and redirect flags
+- Fixed serializing nested `template` elements and resolving namespaces
+- Fixed edge-cases for special input fields
+- Fixed `datetime` inputs applying the timezone offset in the wrong direction
+- Fixed `:is()` and `:where()` keeping invalid branches and misreading unknown functions
+- Fixed `:has()` losing leading combinators after whitespace or a comma, and reaching above its anchor
+- Fixed `Closest` not using the element itself as `:scope`
+- Fixed repeated namespace prefixes such as `*|*|*` being accepted and long combinator chains
+- Fixed multipart and JSON form submissions not escaping names
 
 # 1.11.3
 

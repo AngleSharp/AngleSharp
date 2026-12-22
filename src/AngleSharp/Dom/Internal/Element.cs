@@ -424,7 +424,8 @@ namespace AngleSharp.Dom
 
             while (node != null)
             {
-                if (sg.Match(node, node))
+                // :scope is the element closest() is called on (DOM 4.9), not each candidate
+                if (sg.Match(node, this))
                 {
                     return node;
                 }
