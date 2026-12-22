@@ -361,75 +361,39 @@
         [Test]
         public void GumboIsIndex()
         {
-            var document = (@"<isindex id=form1 action='/action' prompt='Secret Message'>").ToHtmlDocument();
+            var source = "<isindex id=form1 action='/action' prompt='Secret Message'>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <isindex>",
+                "|       action=\"/action\"",
+                "|       id=\"form1\"",
+                "|       prompt=\"Secret Message\"",
+            };
 
-            var body = document.Body;
-            Assert.AreEqual(1, body.ChildNodes.Length);
-
-            var form = body.ChildNodes[0] as Element;
-            Assert.AreEqual(NodeType.Element, form.NodeType);
-            Assert.AreEqual("form", form.GetTagName());
-            Assert.AreEqual(3, form.ChildNodes.Length);
-
-            var action = form.GetAttribute("action");
-            Assert.IsNotNull(action);
-            Assert.AreEqual("/action", action);
-
-            var hr1 = form.ChildNodes[0];
-            Assert.AreEqual(NodeType.Element, hr1.NodeType);
-            Assert.AreEqual("hr", hr1.GetTagName());
-            Assert.AreEqual(0, hr1.ChildNodes.Length);
-
-            var label = form.ChildNodes[1];
-            Assert.AreEqual(NodeType.Element, label.NodeType);
-            Assert.AreEqual("label", label.GetTagName());
-            Assert.AreEqual(2, label.ChildNodes.Length);
-
-            var text = label.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, text.NodeType);
-            Assert.AreEqual("Secret Message", text.TextContent);
-
-            var input = label.ChildNodes[1] as Element;
-            Assert.AreEqual(NodeType.Element, input.NodeType);
-            Assert.AreEqual("input", input.GetTagName());
-            Assert.AreEqual(0, input.ChildNodes.Length);
-            Assert.AreEqual(2, input.Attributes.Count());
-
-            var id = input.GetAttribute("id");
-            Assert.IsNotNull(id);
-            Assert.AreEqual("form1", id);
-
-            var name = input.GetAttribute("name");
-            Assert.IsNotNull(name);
-            Assert.AreEqual("isindex", name);
-
-            var hr2 = form.ChildNodes[2];
-            Assert.AreEqual(NodeType.Element, hr2.NodeType);
-            Assert.AreEqual("hr", hr2.GetTagName());
-            Assert.AreEqual(0, hr2.ChildNodes.Length);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void GumboForm()
         {
-            var document = (@"<form><input type=hidden /><isindex /></form>After form").ToHtmlDocument();
+            // </form> removes only the form from the stack, so the isindex left open takes the text
+            var source = "<form><input type=hidden /><isindex /></form>After form";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <form>",
+                "|       <input>",
+                "|         type=\"hidden\"",
+                "|       <isindex>",
+                "|         \"After form\"",
+            };
 
-            var body = document.Body;
-            Assert.AreEqual(2, body.ChildNodes.Length);
-
-            var form = body.ChildNodes[0];
-            Assert.AreEqual(NodeType.Element, form.NodeType);
-            Assert.AreEqual("form", form.GetTagName());
-            Assert.AreEqual(1, form.ChildNodes.Length);
-
-            var input = form.ChildNodes[0];
-            Assert.AreEqual(NodeType.Element, input.NodeType);
-            Assert.AreEqual("input", input.GetTagName());
-            Assert.AreEqual(0, input.ChildNodes.Length);
-
-            var text = body.ChildNodes[1];
-            Assert.AreEqual(NodeType.Text, text.NodeType);
-            Assert.AreEqual("After form", text.TextContent);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]

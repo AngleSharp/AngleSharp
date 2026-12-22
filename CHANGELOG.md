@@ -4,6 +4,7 @@ Released on TBD.
 
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `<isindex>` being expanded into a form with a prompt and an input, which the HTML Standard dropped; it is an ordinary element
 
 # 1.11.3
 

@@ -1495,59 +1495,6 @@ namespace AngleSharp.Html.Parser
                     _openElements[1].SetUniqueAttributes(ref tag);
                 }
             }
-            else if (tagName.Is(TagNames.IsIndex))
-            {
-                RaiseErrorOccurred(HtmlParseError.TagInappropriate, ref tag);
-
-                if (_currentFormElement is null)
-                {
-                    var temp = StructHtmlToken.Open(TagNames.Form);
-                    InBody(ref temp);
-
-                    if (tag.GetAttribute(AttributeNames.Action).Length > 0)
-                    {
-                        _currentFormElement!.SetAttribute(
-                            null,
-                            AttributeNames.Action,
-                            tag.GetAttribute(AttributeNames.Action));
-                    }
-
-                    temp = StructHtmlToken.Open(TagNames.Hr);
-                    InBody(ref temp);
-                    temp = StructHtmlToken.Open(TagNames.Label);
-                    InBody(ref temp);
-
-                    if (tag.GetAttribute(AttributeNames.Prompt).Length > 0)
-                    {
-                        AddCharacters(tag.GetAttribute(AttributeNames.Prompt));
-                    }
-                    else
-                    {
-                        AddCharacters("This is a searchable index. Enter search keywords: ");
-                    }
-
-                    var input = StructHtmlToken.Open(TagNames.Input);
-                    input.AddAttribute(AttributeNames.Name, TagNames.IsIndex);
-
-                    for (var i = 0; i < tag.AttributeCount; i++)
-                    {
-                        var attr = tag.GetAttributeAt(i);
-
-                        if (!attr.Name.IsOneOf(AttributeNames.Name, AttributeNames.Action, AttributeNames.Prompt))
-                        {
-                            input.AddAttribute(attr.Name, attr.Value);
-                        }
-                    }
-
-                    InBody(ref input);
-                    temp = StructHtmlToken.Close(TagNames.Label);
-                    InBody(ref temp);
-                    temp = StructHtmlToken.Open(TagNames.Hr);
-                    InBody(ref temp);
-                    temp = StructHtmlToken.Close(TagNames.Form);
-                    InBody(ref temp);
-                }
-            }
             else if (TagNames.AllNested.Contains(tagName))
             {
                 RaiseErrorOccurred(HtmlParseError.TagCannotStartHere, ref tag);
