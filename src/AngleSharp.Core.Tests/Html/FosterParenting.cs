@@ -1701,37 +1701,18 @@ X</listing>").ToHtmlDocument();
         [Test]
         public void FosterKeygenInSelect()
         {
-            var doc = (@"<select><keygen>").ToHtmlDocument();
+            // tests7.dat #34 (web-platform-tests)
+            var source = "<select><keygen>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <keygen>",
+            };
 
-            var dochtml0 = doc.ChildNodes[0] as Element;
-            Assert.AreEqual(2, dochtml0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml0.Attributes.Length);
-            Assert.AreEqual("html", dochtml0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0.NodeType);
-
-            var dochtml0head0 = dochtml0.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml0head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml0head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml0head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0head0.NodeType);
-
-            var dochtml0body1 = dochtml0.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml0body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml0body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml0body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1.NodeType);
-
-            var dochtml0body1select0 = dochtml0body1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml0body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml0body1select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml0body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1select0.NodeType);
-
-            var dochtml0body1keygen1 = dochtml0body1.ChildNodes[1] as Element;
-            Assert.AreEqual(0, dochtml0body1keygen1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml0body1keygen1.Attributes.Length);
-            Assert.AreEqual("keygen", dochtml0body1keygen1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1keygen1.NodeType);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]

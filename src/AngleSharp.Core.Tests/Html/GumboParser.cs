@@ -585,34 +585,23 @@
         [Test]
         public void GumboComplicatedSelect()
         {
-            var document = (@"<select><div class=foo></div><optgroup><option>Option</option><input></optgroup></select>").ToHtmlDocument();
+            // A select holds a div now; the input start tag still closes the select
+            var source = "<select><div class=foo></div><optgroup><option>Option</option><input></optgroup></select>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <div>",
+                "|         class=\"foo\"",
+                "|       <optgroup>",
+                "|         <option>",
+                "|           \"Option\"",
+                "|     <input>",
+            };
 
-            var body = document.Body;
-            Assert.AreEqual(2, body.ChildNodes.Length);
-
-            var select = body.ChildNodes[0];
-            Assert.AreEqual(NodeType.Element, select.NodeType);
-            Assert.AreEqual("select", select.GetTagName());
-            Assert.AreEqual(1, select.ChildNodes.Length);
-
-            var optgroup = select.ChildNodes[0];
-            Assert.AreEqual(NodeType.Element, optgroup.NodeType);
-            Assert.AreEqual("optgroup", optgroup.GetTagName());
-            Assert.AreEqual(1, optgroup.ChildNodes.Length);
-
-            var option = optgroup.ChildNodes[0];
-            Assert.AreEqual(NodeType.Element, option.NodeType);
-            Assert.AreEqual("option", option.GetTagName());
-            Assert.AreEqual(1, option.ChildNodes.Length);
-
-            var text = option.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, text.NodeType);
-            Assert.AreEqual("Option", text.TextContent);
-
-            var input = body.ChildNodes[1];
-            Assert.AreEqual(NodeType.Element, input.NodeType);
-            Assert.AreEqual("input", input.GetTagName());
-            Assert.AreEqual(0, input.ChildNodes.Length);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]

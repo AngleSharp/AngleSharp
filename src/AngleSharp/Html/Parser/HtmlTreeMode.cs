@@ -62,14 +62,6 @@ namespace AngleSharp.Html.Parser
         /// </summary>
         InCell,
         /// <summary>
-        /// Within a select tag insertation mode.
-        /// </summary>
-        InSelect,
-        /// <summary>
-        /// Within a select tag in a table.
-        /// </summary>
-        InSelectInTable,
-        /// <summary>
         /// Within the template tag.
         /// </summary>
         InTemplate,

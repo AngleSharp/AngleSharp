@@ -1200,36 +1200,19 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void MathMLElementInSelect()
         {
-            var doc = (@"<!DOCTYPE html><body><select><math></math></select>").ToHtmlDocument();
+            // tests9.dat #5 (web-platform-tests)
+            var source = "<!DOCTYPE html><body><select><math></math></select>";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <math math>",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1.Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1] as Element;
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1select0 = dochtml1body1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml1body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1select0.NodeType);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
@@ -2075,129 +2058,58 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void MathMLInSelectInTable()
         {
-            var doc = (@"<!DOCTYPE html><body><table><tr><td><select><math><mi>foo</mi><mi>bar</mi><p>baz</table><p>quux").ToHtmlDocument();
+            // tests9.dat #18 (web-platform-tests)
+            var source = "<!DOCTYPE html><body><table><tr><td><select><math><mi>foo</mi><mi>bar</mi><p>baz</table><p>quux";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <table>",
+                "|       <tbody>",
+                "|         <tr>",
+                "|           <td>",
+                "|             <select>",
+                "|               <math math>",
+                "|                 <math mi>",
+                "|                   \"foo\"",
+                "|                 <math mi>",
+                "|                   \"bar\"",
+                "|               <p>",
+                "|                 \"baz\"",
+                "|     <p>",
+                "|       \"quux\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1.Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1table0 = dochtml1body1.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0.Attributes.Length);
-            Assert.AreEqual("table", dochtml1body1table0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0.NodeType);
-
-            var dochtml1body1table0tbody0 = dochtml1body1table0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0.Attributes.Length);
-            Assert.AreEqual("tbody", dochtml1body1table0tbody0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0.NodeType);
-
-            var dochtml1body1table0tbody0tr0 = dochtml1body1table0tbody0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0tr0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0tr0.Attributes.Length);
-            Assert.AreEqual("tr", dochtml1body1table0tbody0tr0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0tr0.NodeType);
-
-            var dochtml1body1table0tbody0tr0td0 = dochtml1body1table0tbody0tr0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0tr0td0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0tr0td0.Attributes.Length);
-            Assert.AreEqual("td", dochtml1body1table0tbody0tr0td0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0tr0td0.NodeType);
-
-            var dochtml1body1table0tbody0tr0td0select0 = dochtml1body1table0tbody0tr0td0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0tr0td0select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0tr0td0select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml1body1table0tbody0tr0td0select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0tr0td0select0.NodeType);
-
-            var dochtml1body1table0tbody0tr0td0select0Text0 = dochtml1body1table0tbody0tr0td0select0.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1table0tbody0tr0td0select0Text0.NodeType);
-            Assert.AreEqual("foobarbaz", dochtml1body1table0tbody0tr0td0select0Text0.TextContent);
-
-            var dochtml1body1p1 = dochtml1body1.ChildNodes[1] as Element;
-            Assert.AreEqual(1, dochtml1body1p1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1p1.Attributes.Length);
-            Assert.AreEqual("p", dochtml1body1p1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1p1.NodeType);
-
-            var dochtml1body1p1Text0 = dochtml1body1p1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1p1Text0.NodeType);
-            Assert.AreEqual("quux", dochtml1body1p1Text0.TextContent);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void MathMLInSelectInTableImplicitlyClosed()
         {
-            var doc = (@"<!DOCTYPE html><body><table><select><math><mi>foo</mi><mi>bar</mi><p>baz</table><p>quux").ToHtmlDocument();
+            // tests9.dat #19 (web-platform-tests)
+            var source = "<!DOCTYPE html><body><table><select><math><mi>foo</mi><mi>bar</mi><p>baz</table><p>quux";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <math math>",
+                "|         <math mi>",
+                "|           \"foo\"",
+                "|         <math mi>",
+                "|           \"bar\"",
+                "|       <p>",
+                "|         \"baz\"",
+                "|     <table>",
+                "|     <p>",
+                "|       \"quux\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1.Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1] as Element;
-            Assert.AreEqual(3, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1select0 = dochtml1body1.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml1body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1select0.NodeType);
-
-            var dochtml1body1select0Text0 = dochtml1body1select0.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1select0Text0.NodeType);
-            Assert.AreEqual("foobarbaz", dochtml1body1select0Text0.TextContent);
-
-            var dochtml1body1table1 = dochtml1body1.ChildNodes[1] as Element;
-            Assert.AreEqual(0, dochtml1body1table1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table1.Attributes.Length);
-            Assert.AreEqual("table", dochtml1body1table1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table1.NodeType);
-
-            var dochtml1body1p2 = dochtml1body1.ChildNodes[2] as Element;
-            Assert.AreEqual(1, dochtml1body1p2.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1p2.Attributes.Length);
-            Assert.AreEqual("p", dochtml1body1p2.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1p2.NodeType);
-
-            var dochtml1body1p2Text0 = dochtml1body1p2.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1p2Text0.NodeType);
-            Assert.AreEqual("quux", dochtml1body1p2Text0.TextContent);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
