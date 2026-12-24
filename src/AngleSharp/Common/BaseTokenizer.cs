@@ -34,6 +34,8 @@ namespace AngleSharp.Common
         private Boolean _disposed;
         // If the source read in bulk holds a U+FFFF, which a run must not take in as it is
         private Boolean _hasNonCharacter;
+        // The encoding the characters were last scanned for U+FFFF with
+        private Encoding? _scannedEncoding;
 
         #endregion
 
@@ -321,8 +323,13 @@ namespace AngleSharp.Common
                 _charBuffer.EnsureCapacity(length);
             }
 
-            // Decoded again, so it may hold other characters than before
-            _hasNonCharacter = FindNonCharacter();
+            // Decoded again only when an encoding declaration replaced the characters, so
+            // rescanning a source that did not change for every <meta> start tag is wasted
+            // work that makes parsing quadratic in the source length.
+            if (!ReferenceEquals(_source.CurrentEncoding, _scannedEncoding))
+            {
+                _hasNonCharacter = FindNonCharacter();
+            }
         }
 
         #endregion
@@ -734,6 +741,8 @@ namespace AngleSharp.Common
         /// </summary>
         private Boolean FindNonCharacter()
         {
+            _scannedEncoding = _source.CurrentEncoding;
+
             if (_roms is not null)
             {
                 return _roms.Memory.Span.Slice(0, _roms.Length).IndexOf(Symbols.EndOfFile) >= 0;
