@@ -182,6 +182,17 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
+        /// Gets or sets if a NULL character in the data state or in a CDATA section is kept for
+        /// the tree builder, whose rules for foreign content replace it. Elsewhere the tree
+        /// builder would ignore it, so it is dropped right away.
+        /// </summary>
+        internal Boolean IsKeepingNull
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
         /// Gets or sets if attribute names should be taken as is.
         /// </summary>
         public Boolean IsPreservingAttributeNames
@@ -307,6 +318,12 @@ namespace AngleSharp.Html.Parser
 
                     case Symbols.Null:
                         RaiseErrorOccurred(HtmlParseError.Null);
+
+                        if (IsKeepingNull)
+                        {
+                            Append(c);
+                        }
+
                         break;
 
                     default:
@@ -600,7 +617,15 @@ namespace AngleSharp.Html.Parser
                 }
                 else
                 {
-                    Append(c);
+                    if (c != Symbols.Null || IsKeepingNull)
+                    {
+                        Append(c);
+                    }
+                    else
+                    {
+                        RaiseErrorOccurred(HtmlParseError.Null);
+                    }
+
                     c = GetNext();
                 }
             }
