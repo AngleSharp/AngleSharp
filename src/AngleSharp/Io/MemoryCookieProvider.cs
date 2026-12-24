@@ -1,6 +1,7 @@
 namespace AngleSharp.Io
 {
     using AngleSharp.Dom;
+    using AngleSharp.Text;
     using System;
     using System.Diagnostics;
     using System.Globalization;
@@ -11,6 +12,8 @@ namespace AngleSharp.Io
     /// </summary>
     public class MemoryCookieProvider : ICookieProvider
     {
+        private static readonly Char[] Delimiters = [';', ','];
+
         private readonly CookieContainer _container;
 
         /// <summary>
@@ -77,13 +80,13 @@ namespace AngleSharp.Io
                 if (index != -1)
                 {
                     var position = index + expires.Length;
-                    var end = cookie.IndexOfAny(new[] { ';', ',' }, position + 4);
 
-                    if (end == -1)
+                    if (position >= cookie.Length)
                     {
-                        end = cookie.Length;
+                        break;
                     }
 
+                    var end = FindExpiresEnd(cookie, position);
                     var front = cookie.Substring(0, position);
                     var middle = cookie.Substring(position, end - position);
                     var back = cookie.Substring(end);
@@ -92,6 +95,7 @@ namespace AngleSharp.Io
                     {
                         var time = utc.ToUniversalTime().ToString("ddd, dd MMM yyyy HH:mm:ss 'GMT'", CultureInfo.InvariantCulture);
                         cookie = $"{front}{time}{back}";
+                        end = position + time.Length;
                     }
 
                     start = end;
@@ -103,6 +107,33 @@ namespace AngleSharp.Io
             }
 
             return cookie.Replace(domain, String.Empty);
+        }
+
+        private static Int32 FindExpiresEnd(String cookie, Int32 position)
+        {
+            var end = cookie.IndexOfAny(Delimiters, position);
+
+            // a date such as "Wed, 09 Jun 2021" carries a comma behind its weekday, which must not
+            // be taken for the separator of the next cookie
+            if (end != -1 && cookie[end] == ',' && end > position && IsLetters(cookie, position, end))
+            {
+                end = cookie.IndexOfAny(Delimiters, end + 1);
+            }
+
+            return end == -1 ? cookie.Length : end;
+        }
+
+        private static Boolean IsLetters(String value, Int32 start, Int32 end)
+        {
+            for (var i = start; i < end; i++)
+            {
+                if (!value[i].IsLetter())
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

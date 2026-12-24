@@ -3,6 +3,7 @@ namespace AngleSharp.Io
     using AngleSharp.Common;
     using AngleSharp.Dom;
     using AngleSharp.Dom.Events;
+    using AngleSharp.Text;
     using System;
     using System.Collections.Generic;
     using System.IO;
@@ -148,7 +149,11 @@ namespace AngleSharp.Io
 
             while (true)
             {
-                AppendCookieTo(request);
+                if (!request.IsCookieOmitted)
+                {
+                    AppendCookieTo(request);
+                }
+
                 var requester = default(IRequester);
 
                 foreach (var candidate in requesters)
@@ -178,9 +183,28 @@ namespace AngleSharp.Io
                     return response!;
                 }
 
+                if (!request.IsCookieOmitted)
+                {
+                    ExtractCookieFrom(response);
+                }
+
+                // The redirect itself is the result when the caller follows it, when it leads
+                // nowhere, or when the filter would not have let its target be requested at all:
+                // the filter guards every request, not only the first one.
+                if (request.IsManualRedirect || !HasRedirectTarget(request, response))
+                {
+                    return response;
+                }
+
+                var next = CreateNewRequest(request, response);
+
+                if (!_filter.Invoke(next))
+                {
+                    return response;
+                }
+
                 redirectCount++;
-                ExtractCookieFrom(response);
-                request = CreateNewRequest(request, response);
+                request = next;
             }
         }
 
@@ -194,8 +218,16 @@ namespace AngleSharp.Io
         {
             var method = request.Method;
             var content = request.Content ?? Stream.Null;
-            var headers = new Dictionary<String, String>(request.Headers);
-            var location = response.Headers[HeaderNames.Location];
+            var headers = new Dictionary<String, String>(StringComparer.OrdinalIgnoreCase);
+            var location = GetLocation(response) ?? throw new InvalidOperationException("The response carries no location to redirect to.");
+            var address = new Url(request.Address, location);
+
+            // the headers may have been given in a dictionary of any comparer, and a later entry
+            // wins over an earlier one differing only in case
+            foreach (var header in request.Headers)
+            {
+                headers[header.Key] = header.Value;
+            }
 
             if (response.StatusCode == HttpStatusCode.Redirect || response.StatusCode == HttpStatusCode.RedirectMethod)
             {
@@ -210,18 +242,61 @@ namespace AngleSharp.Io
 
             headers.Remove(HeaderNames.Cookie);
 
+            // credentials for one origin are not handed to another (Fetch 4.4, HTTP-redirect fetch
+            // step 13), which includes a downgrade from https to http
+            if (!IsSameOrigin(request.Address, address))
+            {
+                headers.Remove(HeaderNames.Authorization);
+                headers.Remove(HeaderNames.ProxyAuthorization);
+            }
+
             return new Request
             {
-                Address = new Url(request.Address, location),
+                Address = address,
                 Method = method,
                 Content = content,
                 Headers = headers,
+                IsCookieOmitted = request.IsCookieOmitted,
+                IsManualRedirect = request.IsManualRedirect,
             };
         }
 
         #endregion
 
         #region Helpers
+
+        private static Boolean HasRedirectTarget(Request request, IResponse response)
+        {
+            var location = GetLocation(response);
+            return location is not null && !new Url(request.Address, location).IsInvalid;
+        }
+
+        private static String? GetLocation(IResponse response)
+        {
+            var headers = response.Headers;
+
+            if (headers is null)
+            {
+                return null;
+            }
+
+            if (!headers.TryGetValue(HeaderNames.Location, out var location))
+            {
+                foreach (var header in headers)
+                {
+                    if (header.Key.Isi(HeaderNames.Location))
+                    {
+                        location = header.Value;
+                        break;
+                    }
+                }
+            }
+
+            return String.IsNullOrWhiteSpace(location) ? null : location!.Trim();
+        }
+
+        private static Boolean IsSameOrigin(Url first, Url second) =>
+            first.Origin is { Length: > 0 } origin && origin.Is(second.Origin);
 
         private void AppendCookieTo(Request request)
         {

@@ -809,5 +809,219 @@ A</pre>").ToHtmlDocument();
             Assert.AreEqual(NodeType.Text, dochtml1body1textarea0Text0.NodeType);
             Assert.AreEqual("a<b", dochtml1body1textarea0Text0.TextContent);
         }
+
+        [Test]
+        public void NullInSvgBecomesReplacementCharacter()
+        {
+            // plain-text-unsafe.dat #15
+            var source = "<svg>\0filler\0text";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       \"\uFFFDfiller\uFFFDtext\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullBeforeFramesetInSvgBecomesReplacementCharacter()
+        {
+            // plain-text-unsafe.dat #16
+            var source = "<svg>\0<frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       \"\uFFFD\"",
+                "|       <svg frameset>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullAndSpaceBeforeFramesetInSvg()
+        {
+            // plain-text-unsafe.dat #17
+            var source = "<svg>\0 <frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       \"\uFFFD \"",
+                "|       <svg frameset>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullAndLetterBeforeFramesetInSvg()
+        {
+            // plain-text-unsafe.dat #18
+            var source = "<svg>\0a<frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       \"\uFFFDa\"",
+                "|       <svg frameset>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInSvgBeforeClosedSvgAndFrameset()
+        {
+            // plain-text-unsafe.dat #21
+            var source = "<svg>\0a</svg><frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       \"\uFFFDa\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInSvgCdataKeepsFramesetOk()
+        {
+            // plain-text-unsafe.dat #22
+            var source = "<svg><![CDATA[\0]]></svg><frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <frameset>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInForeignObjectCdataKeepsFramesetOk()
+        {
+            // plain-text-unsafe.dat #23
+            var source = "<svg><foreignObject><![CDATA[\0]]></foreignObject></svg><frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <frameset>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullAndCharacterReferenceInSvg()
+        {
+            // plain-text-unsafe.dat #24
+            var source = "<svg>\0&#xFFFD;</svg><frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       \"\uFFFD\uFFFD\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInForeignObjectCdataIsDropped()
+        {
+            // plain-text-unsafe.dat #26
+            var source = "<svg><foreignObject><![CDATA[a\0b]]>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       <svg foreignObject>",
+                "|         \"ab\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInMathBecomesReplacementCharacter()
+        {
+            // plain-text-unsafe.dat #39
+            var source = "<math>\0filler\0text";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <math math>",
+                "|       \"\uFFFDfiller\uFFFDtext\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInAnnotationXmlBecomesReplacementCharacter()
+        {
+            // plain-text-unsafe.dat #41
+            var source = "<math><annotation-xml>\0x";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <math math>",
+                "|       <math annotation-xml>",
+                "|         \"\uFFFDx\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NullInSvgPathFragmentBecomesReplacementCharacter()
+        {
+            // plain-text-unsafe.dat #43
+            var source = "\0filler\0text";
+            var expected = new[]
+            {
+                "| \"\uFFFDfiller\uFFFDtext\"",
+            };
+
+            TreeDump.AssertFragment(source, "svg path", expected);
+        }
+
+        [Test]
+        public void NullInAnnotationXmlFragmentBecomesReplacementCharacter()
+        {
+            // plain-text-unsafe.dat #46
+            var source = "\0x";
+            var expected = new[]
+            {
+                "| \"\uFFFDx\"",
+            };
+
+            TreeDump.AssertFragment(source, "math annotation-xml", expected);
+        }
     }
 }

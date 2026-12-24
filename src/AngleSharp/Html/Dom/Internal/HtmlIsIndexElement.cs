@@ -11,7 +11,7 @@ sealed class HtmlIsIndexElement : HtmlElement
     #region ctor
 
     public HtmlIsIndexElement(Document owner, String? prefix = null)
-        : base(owner, TagNames.IsIndex, prefix, NodeFlags.Special)
+        : base(owner, TagNames.IsIndex, prefix)
     {
     }
 

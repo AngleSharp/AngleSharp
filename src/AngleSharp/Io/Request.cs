@@ -62,6 +62,25 @@ namespace AngleSharp.Io
             set;
         }
 
+        /// <summary>
+        /// Gets or sets if no cookies are sent with the request or taken from its responses, as
+        /// for a request whose credentials are omitted or whose cookies are blocked.
+        /// </summary>
+        internal Boolean IsCookieOmitted
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
+        /// Gets or sets if a redirect is handed back as the response rather than followed.
+        /// </summary>
+        internal Boolean IsManualRedirect
+        {
+            get;
+            set;
+        }
+
         #endregion
     }
 }
