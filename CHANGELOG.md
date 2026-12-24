@@ -3,8 +3,10 @@
 Released on TBD.
 
 - Improved performance of parsing many `<meta>` elements (#1475)
+- Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed U+0000 in SVG or MathML content being dropped instead of becoming U+FFFD
 - Fixed `PrettyMarkupFormatter` not escaping preserved text and throwing for preserved text at the root
 - Fixed the pooled tokenizer buffer moving the wrong number of characters when removing text and reading past its array
 - Fixed `MemoryCookieProvider` throwing on short `expires` values
