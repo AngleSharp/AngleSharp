@@ -111,6 +111,11 @@ namespace AngleSharp.Css.Parser
         private String _attrOp = String.Empty;
         private String? _attrNs;
         private Boolean _valid = true;
+        // If the compound being read has its namespace prefix already; it takes only one
+        private Boolean _hasNamespace;
+        // Set once a function nests past MaxNestingDepth here or below: a forgiving list drops an
+        // invalid branch, but not this one, so the whole selector stays invalid
+        private Boolean _tooDeep;
         private Boolean _nested;
         private Boolean _ready = true;
         private FunctionState? _function;
@@ -524,6 +529,8 @@ namespace AngleSharp.Css.Parser
 
         private void InsertOr()
         {
+            _hasNamespace = false;
+
             if (_temp is not null)
             {
                 Push(ref _list, ref _listCount, TakeComplex());
@@ -622,6 +629,11 @@ namespace AngleSharp.Css.Parser
 
         private void Insert(CssCombinator cssCombinator)
         {
+            if (cssCombinator != CssCombinator.Namespace)
+            {
+                _hasNamespace = false;
+            }
+
             if (cssCombinator != CssCombinator.Descendant)
             {
                 _combinatorConflict = _combinatorConflict || (_combinator is not null && _combinator != CssCombinator.Descendant);
@@ -676,12 +688,21 @@ namespace AngleSharp.Css.Parser
                     break;
 
                 case Symbols.Pipe:
+                    // One prefix per compound, and only in front of its type or universal selector:
+                    // a|b|c or *|*|* is no selector. As the prefix is matched as a combinator that
+                    // leads back to the same element, repeating it also built chains of any length.
+                    if (_hasNamespace || (_temp is not null && (_compoundCount > 0 || _temp is not (TypeSelector or AllSelector)) && _lastCombinator != CssCombinator.Descendant))
+                    {
+                        _valid = false;
+                    }
+
                     if (_lastCombinator == CssCombinator.Descendant)
                     {
                         Insert(new TypeSelector(String.Empty));
                     }
 
                     Insert(CssCombinator.Namespace);
+                    _hasNamespace = true;
                     _ready = false;
                     break;
 
@@ -706,7 +727,13 @@ namespace AngleSharp.Css.Parser
             {
                 // Selectors 4 takes a complex selector list in :not(), a :not() included; the
                 // Selectors 3 rule against nesting it was the only one barring it here.
-                var sel = _function.Produce();
+                var function = _function;
+                var sel = function.Produce();
+
+                if (sel is null && (function.IsTooDeep || _child is { _tooDeep: true }))
+                {
+                    _tooDeep = true;
+                }
 
                 _function = null;
                 _state = State.Data;
@@ -760,6 +787,8 @@ namespace AngleSharp.Css.Parser
             _attrOp = String.Empty;
             _attrNs = null;
             _valid = true;
+            _hasNamespace = false;
+            _tooDeep = false;
             _nested = false;
             _ready = true;
             _function = null;
@@ -770,7 +799,16 @@ namespace AngleSharp.Css.Parser
         // Invalid here makes the whole selector invalid: every function state, the forgiving
         // ones included, produces nothing for an invalid argument, which invalidates its parent.
         // The tokens that follow stay at this level, so the chain never grows past the limit.
-        private Boolean ExceedsNestingLimit() => _depth >= MaxNestingDepth;
+        private Boolean ExceedsNestingLimit()
+        {
+            if (_depth >= MaxNestingDepth)
+            {
+                _tooDeep = true;
+                return true;
+            }
+
+            return false;
+        }
 
         #endregion
 
@@ -803,6 +841,12 @@ namespace AngleSharp.Css.Parser
             }
 
             public abstract ISelector? Produce();
+
+            /// <summary>
+            /// Gets if the argument nested functions past the limit, which no forgiving list
+            /// above may drop as just an invalid branch.
+            /// </summary>
+            public virtual Boolean IsTooDeep => false;
 
             protected abstract Boolean OnToken(CssSelectorToken token);
 
@@ -868,89 +912,191 @@ namespace AngleSharp.Css.Parser
             }
         }
 
-        private sealed class HasFunctionState(CssSelectorConstructor parent) : FunctionState
+        /// <summary>
+        /// Reads a comma separated argument a branch at a time, each with a constructor of its
+        /// own that is strict about what it reads, so that a branch is valid or invalid as a
+        /// whole. Brackets are balanced here rather than by the branch: an invalid branch may
+        /// stop following them, e.g. at a function it does not know, whose closing bracket must
+        /// not end the whole argument (Selectors 4, 3.1.1).
+        /// </summary>
+        private abstract class BranchingFunctionState : FunctionState
         {
-            private readonly CssSelectorConstructor _nested = parent.CreateChild(true);
-            private Boolean _firstToken = true;
-            private Boolean _matchSiblings = false;
+            private readonly CssSelectorConstructor _parent;
+            private CssSelectorConstructor _branch;
+            private Int32 _brackets;
+            private Boolean _started;
+            private Boolean _tooDeep;
+
+            protected BranchingFunctionState(CssSelectorConstructor parent)
+            {
+                _parent = parent;
+                _branch = StartBranch();
+            }
+
+            public override Boolean IsTooDeep => _tooDeep;
 
             protected override Boolean OnToken(CssSelectorToken token)
             {
-                if (token.Type != CssTokenType.RoundBracketClose || _nested._state != State.Data)
-                {
-                    if (_firstToken && token.Type == CssTokenType.Delim)
-                    {
-                        // Roughly equivalent to inserting an implicit :scope
-                        _nested.Insert(ScopePseudoClassSelector.Instance);
-                        _nested.Apply(CssSelectorToken.Whitespace);
-                        _matchSiblings = true;
-                    }
+                var type = token.Type;
 
-                    _firstToken = false;
-                    _nested.Apply(token);
+                if (_brackets == 0 && type == CssTokenType.RoundBracketClose)
+                {
+                    EndBranch();
+                    return true;
+                }
+
+                if (_brackets == 0 && type == CssTokenType.Comma)
+                {
+                    EndBranch();
                     return false;
                 }
 
-                return true;
+                if (!_started)
+                {
+                    if (type == CssTokenType.Whitespace)
+                    {
+                        return false;
+                    }
+
+                    _started = true;
+                    OnBranchStart(_branch, token);
+                }
+
+                if (type == CssTokenType.Function || type == CssTokenType.SquareBracketOpen || (type == CssTokenType.Invalid && token.Data == "("))
+                {
+                    _brackets++;
+                }
+                else if ((type == CssTokenType.RoundBracketClose || type == CssTokenType.SquareBracketClose) && _brackets > 0)
+                {
+                    _brackets--;
+                }
+
+                _branch.Apply(token);
+                return false;
+            }
+
+            /// <summary>
+            /// Called with the first token of a branch that is not whitespace.
+            /// </summary>
+            protected virtual void OnBranchStart(CssSelectorConstructor branch, CssSelectorToken token)
+            {
+            }
+
+            /// <summary>
+            /// Called with the selector of a valid branch, or with null for an empty or invalid one.
+            /// </summary>
+            protected abstract void OnBranch(ISelector? selector, Boolean empty);
+
+            private void EndBranch()
+            {
+                var selector = _started && _branch.IsValid ? _branch.GetResult() : null;
+                _tooDeep = _tooDeep || _branch._tooDeep;
+                OnBranch(selector, !_started);
+                _branch = StartBranch();
+            }
+
+            private CssSelectorConstructor StartBranch()
+            {
+                var branch = _parent.CreateChild(false);
+                // no pseudo-element in a branch, as in :not()
+                branch._nested = true;
+                _started = false;
+                _brackets = 0;
+                return branch;
+            }
+
+            protected static ISelector Combine(List<ISelector> selectors) =>
+                selectors.Count == 1 ? selectors[0] : new ListSelector(selectors.ToArray());
+        }
+
+        /// <summary>
+        /// :has() takes a list of relative selectors, a branch starting with a combinator being
+        /// relative to :scope. Like the forgiving lists it drops a branch that is invalid, but an
+        /// argument without any branch is invalid.
+        /// </summary>
+        private sealed class HasFunctionState(CssSelectorConstructor parent) : BranchingFunctionState(parent)
+        {
+            private readonly List<ISelector> _branches = [];
+            private Boolean _valid = true;
+            private Boolean _any;
+
+            protected override void OnBranchStart(CssSelectorConstructor branch, CssSelectorToken token)
+            {
+                if (token.Type == CssTokenType.Delim && token.Data[0] is Symbols.GreaterThan or Symbols.Plus or Symbols.Tilde)
+                {
+                    // Roughly equivalent to inserting an implicit :scope
+                    branch.Insert(ScopePseudoClassSelector.Instance);
+                    branch.Apply(CssSelectorToken.Whitespace);
+                }
+            }
+
+            protected override void OnBranch(ISelector? selector, Boolean empty)
+            {
+                if (empty)
+                {
+                    // ":has()" and ":has(a,)" alike
+                    _valid = false;
+                }
+                else if (selector is not null)
+                {
+                    _branches.Add(selector);
+                }
+
+                _any = true;
             }
 
             public override ISelector? Produce()
             {
-                var valid = _nested.IsValid;
-
-                if (_firstToken || !valid)
+                if (!_valid || !_any || IsTooDeep)
                 {
                     return null;
                 }
 
-                var sel = _nested.GetResult()!;
-                var anchored = _matchSiblings || HasSelector.ContainsScope(sel);
-                var specificity = sel is ListSelector list && list.Length == 0
-                    ? Priority.Zero
-                    : ResolveMostSpecificParameter(sel);
+                if (_branches.Count == 0)
+                {
+                    return HasSelector.Create(new ListSelector([]), _branches, Priority.Zero);
+                }
 
-                return new HasSelector(sel, specificity, anchored);
+                var sel = Combine(_branches);
+                var specificity = ResolveMostSpecificParameter(sel);
+                return HasSelector.Create(sel, _branches, specificity);
             }
         }
 
         /// <summary>
-        /// Base implementation for :matches(), :is(), :where().
-        /// This is resulting in a "forgiving" list.
+        /// Base implementation for :matches(), :is(), :where(): a forgiving list, which drops the
+        /// branches that are invalid and keeps the others.
         /// </summary>
-        private abstract class BaseMatchingFunctionState(CssSelectorConstructor parent) : FunctionState
+        private abstract class BaseMatchingFunctionState(CssSelectorConstructor parent) : BranchingFunctionState(parent)
         {
-            private readonly CssSelectorConstructor _selector = parent.CreateChild(true);
-
-            protected override Boolean OnToken(CssSelectorToken token)
-            {
-                if (token.Type != CssTokenType.RoundBracketClose || _selector._state != State.Data)
-                {
-                    _selector.Apply(token);
-                    return false;
-                }
-
-                return true;
-            }
+            private readonly List<ISelector> _branches = [];
 
             protected abstract String Name { get; }
 
             protected abstract Priority DecideSpecificity(ISelector innerSelector);
 
+            protected override void OnBranch(ISelector? selector, Boolean empty)
+            {
+                if (selector is not null)
+                {
+                    _branches.Add(selector);
+                }
+            }
+
             public override ISelector? Produce()
             {
-                var valid = _selector.IsValid;
-                // Only null for an invalid argument
-                var sel = _selector.GetResult()!;
-
-                if (valid)
+                if (IsTooDeep)
                 {
-                    var specificity = sel is ListSelector list && list.Length == 0
-                        ? Priority.Zero
-                        : DecideSpecificity(sel);
-                    return new ArgumentPseudoClassSelector(Name, sel, specificity, negate: false);
+                    return null;
                 }
 
-                return null;
+                if (_branches.Count == 0)
+                {
+                    return new ArgumentPseudoClassSelector(Name, new ListSelector([]), Priority.Zero, negate: false);
+                }
+
+                var sel = Combine(_branches);
+                return new ArgumentPseudoClassSelector(Name, sel, DecideSpecificity(sel), negate: false);
             }
         }
 

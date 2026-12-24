@@ -8,6 +8,9 @@ namespace AngleSharp.Html.Forms.Submitters.Json
 
     abstract class JsonStep
     {
+        private const Int32 MaxArrayIndex = 10_000;
+        private const Int32 MaxArrayIndexDigits = 9;
+
         public Boolean Append { get; set; }
 
         public JsonStep Next { get; set; }
@@ -64,7 +67,20 @@ namespace AngleSharp.Html.Forms.Submitters.Json
                         return FailedJsonSteps(path);
                     }
 
-                    steps.Add(new ArrayStep(path.Substring(start, index - start).ToInteger(0)));
+                    var digits = path.Substring(start, index - start);
+
+                    // An array is filled with null up to its index, so a huge index such as
+                    // items[2000000000] would build billions of entries; past a sane bound the
+                    // index is an object key instead, as JSON form encoding allows for any key.
+                    if (digits.Length <= MaxArrayIndexDigits && Int32.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var key) && key <= MaxArrayIndex)
+                    {
+                        steps.Add(new ArrayStep(key));
+                    }
+                    else
+                    {
+                        steps.Add(new ObjectStep(digits));
+                    }
+
                     index++;
                 }
                 else
