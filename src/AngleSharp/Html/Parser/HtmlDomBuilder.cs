@@ -418,7 +418,7 @@ namespace AngleSharp.Html.Parser
 
             Reset();
 
-            _tokenizer.IsAcceptingCharacterData = !AdjustedCurrentNode!.Flags.HasFlag(NodeFlags.HtmlMember);
+            UpdateForeignState(AdjustedCurrentNode);
 
             IConstructableNode? contextNode = formSearchStart ?? context;
 
@@ -3837,8 +3837,12 @@ namespace AngleSharp.Html.Parser
             {
                 case HtmlTokenType.Character:
                 {
-                    AddCharacters(token.Data.Replace(Symbols.Null, Symbols.Replacement));
-                    _frameset = !token.HasContent && _frameset;
+                    var data = token.Data;
+                    AddCharacters(data.Replace(Symbols.Null, Symbols.Replacement));
+
+                    // A NULL becomes U+FFFD, but unlike every other character that is not
+                    // whitespace it leaves frameset-ok as it is.
+                    _frameset = _frameset && IsSpaceOrNull(data.Memory.Span);
                     return;
                 }
                 case HtmlTokenType.StartTag:
@@ -3873,6 +3877,14 @@ namespace AngleSharp.Html.Parser
                 case HtmlTokenType.EndTag:
                 {
                     var tagName = token.Name;
+
+                    if (tagName.IsOneOf(TagNames.Br, TagNames.P))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
+                        ForeignBreakout(ref token);
+                        return;
+                    }
+
                     var node = CurrentNode;
 
                     // Only a script end tag finishes a script here; any other end tag walks the
@@ -3957,7 +3969,7 @@ namespace AngleSharp.Html.Parser
                 if (!selfClosing)
                 {
                     PushOpenElement(node, depth, parent);
-                    _tokenizer.IsAcceptingCharacterData = true;
+                    UpdateForeignState(node);
                 }
             }
         }
@@ -3994,7 +4006,17 @@ namespace AngleSharp.Html.Parser
         private void ForeignNormalTag(ref StructHtmlToken tag)
         {
             RaiseErrorOccurred(HtmlParseError.TagCannotStartHere, ref tag);
+            ForeignBreakout(ref tag);
+        }
 
+        /// <summary>
+        /// Leaves foreign content for a breakout start tag, or for a br or p end tag: pops
+        /// up to a MathML text integration point, an HTML integration point or an HTML
+        /// element and reprocesses the token in the current insertion mode.
+        /// </summary>
+        /// <param name="tag">The token to reprocess.</param>
+        private void ForeignBreakout(ref StructHtmlToken tag)
+        {
             // The fragment case has no exception here: its root html element is in the HTML
             // namespace, so the loop stops there at the latest. That is also why the token is
             // reprocessed through Home rather than Consume - with an SVG or MathML context the
@@ -4224,6 +4246,22 @@ namespace AngleSharp.Html.Parser
         #region Helpers
 
         /// <summary>
+        /// Gets if the text consists of whitespace and NULL characters only.
+        /// </summary>
+        private static Boolean IsSpaceOrNull(ReadOnlySpan<Char> text)
+        {
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] != Symbols.Null && !text[i].IsSpaceCharacter())
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// Checks if the given element is actually an HTML Text Insertation Point.
         /// </summary>
         private static Boolean IsHtmlTip(IConstructableElement node)
@@ -4424,7 +4462,7 @@ namespace AngleSharp.Html.Parser
             _document.AddNode(element);
             SetupElement(element, ref tag, false);
             PushOpenElement(element, 1);
-            _tokenizer.IsAcceptingCharacterData = false;
+            UpdateForeignState(element);
             _document.ApplyManifest();
         }
 
@@ -4468,6 +4506,20 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
+        /// Tells the tokenizer what the adjusted current node means for it. A CDATA section is
+        /// one only in foreign content. A U+0000 NULL in the data or a CDATA section is up to
+        /// the tree builder: the rules for foreign content turn it into U+FFFD, the HTML rules
+        /// (which also apply at an integration point) ignore it. Hence the tokenizer keeps it
+        /// only where characters go to the rules for foreign content and drops it elsewhere.
+        /// </summary>
+        private void UpdateForeignState(IConstructableElement? node)
+        {
+            var foreign = node is not null && (node.Flags & NodeFlags.HtmlMember) == NodeFlags.None;
+            _tokenizer.IsAcceptingCharacterData = foreign;
+            _tokenizer.IsKeepingNull = foreign && (node!.Flags & NodeFlags.MathTip) == NodeFlags.None && !IsHtmlTip(node);
+        }
+
+        /// <summary>
         /// Pops the last node from the stack of open nodes.
         /// </summary>
         private void CloseCurrentNode()
@@ -4475,8 +4527,7 @@ namespace AngleSharp.Html.Parser
             if (_openElements.Count > 0)
             {
                 CloseNodeAt(_openElements.Count - 1);
-                var node = AdjustedCurrentNode;
-                _tokenizer.IsAcceptingCharacterData = node is not null && !node.Flags.HasFlag(NodeFlags.HtmlMember);
+                UpdateForeignState(AdjustedCurrentNode);
             }
         }
 
@@ -4565,7 +4616,7 @@ namespace AngleSharp.Html.Parser
                 registry.NodeInserted(inserted);
             }
 
-            _tokenizer.IsAcceptingCharacterData = !element.Flags.HasFlag(NodeFlags.HtmlMember);
+            UpdateForeignState(element);
         }
 
         /// <summary>

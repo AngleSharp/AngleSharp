@@ -109,8 +109,8 @@ namespace AngleSharp.Html.InputTypes
 
                 if (IsLegalPosition(value, position))
                 {
-                    var year = Int32.Parse(value.Substring(0, position));
-                    var week = Int32.Parse(value.Substring(position + 2)) - 1;
+                    var year = ToInteger(value.Substring(0, position));
+                    var week = ToInteger(value.Substring(position + 2)) - 1;
 
                     if (IsLegalWeek(week, year))
                     {

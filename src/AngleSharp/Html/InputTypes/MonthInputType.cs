@@ -109,7 +109,7 @@ namespace AngleSharp.Html.InputTypes
                 if (IsLegalPosition(value, position))
                 {
                     var yearString = value.Substring(0, position);
-                    var year = Int32.Parse(yearString, CultureInfo.InvariantCulture);
+                    var year = ToInteger(yearString);
                     var monthString = value.Substring(position + 1);
                     var month = Int32.Parse(monthString, CultureInfo.InvariantCulture);
 

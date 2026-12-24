@@ -150,11 +150,24 @@ namespace AngleSharp.Html.InputTypes
         /// </summary>
         protected Boolean IsStepMismatch()
         {
-            var step = (Decimal)GetStep();
-            var value = (Decimal)(ConvertToNumber(_input.Value) ?? 0);
-            var offset = (Decimal)GetStepBase();
+            var step = GetStep();
+            var value = ConvertToNumber(_input.Value) ?? 0;
+            var offset = GetStepBase();
 
-            return step != Decimal.Zero && (value - offset) % step != Decimal.Zero;
+            if (step == 0.0)
+            {
+                return false;
+            }
+
+            // a decimal keeps steps such as 0.1 exact, but holds no more than about 7.9e28: beyond
+            // that the cast throws, and the quotient is checked for being whole as a double instead
+            if (IsInDecimalRange(step) && IsInDecimalRange(value) && IsInDecimalRange(offset) && IsInDecimalRange(value - offset))
+            {
+                return ((Decimal)value - (Decimal)offset) % (Decimal)step != Decimal.Zero;
+            }
+
+            var quotient = (value - offset) / step;
+            return !Double.IsInfinity(quotient) && Math.Abs(quotient - Math.Round(quotient)) > 1e-9 * Math.Max(1.0, Math.Abs(quotient));
         }
 
         /// <summary>
@@ -328,13 +341,24 @@ namespace AngleSharp.Html.InputTypes
         /// </summary>
         protected static Double? ToNumber(String? value)
         {
-            if (!String.IsNullOrEmpty(value) && NumberPattern.IsMatch(value))
+            // 1e500 matches the pattern but is no finite number: it parses to infinity, or throws
+            // on the .NET Framework, and either way is not a valid floating-point number
+            if (!String.IsNullOrEmpty(value) && NumberPattern.IsMatch(value) &&
+                Double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
+                !Double.IsInfinity(number) && !Double.IsNaN(number))
             {
-                return Double.Parse(value, CultureInfo.InvariantCulture);
+                return number;
             }
 
             return null;
         }
+
+        // the digits of a year or a week, which may be too many for an Int32: then -1, never legal
+        private protected static Int32 ToInteger(String digits) =>
+            Int32.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : -1;
+
+        private static Boolean IsInDecimalRange(Double value) =>
+            !Double.IsNaN(value) && value > (Double)Decimal.MinValue && value < (Double)Decimal.MaxValue;
 
         /// <summary>
         /// Tries to convert the value to a time starting at the given position.
@@ -390,8 +414,18 @@ namespace AngleSharp.Html.InputTypes
                             position++;
                         }
 
-                        var fraction = value.Substring(start, position - start);
-                        ms = Int32.Parse(fraction, CultureInfo.InvariantCulture) * (Int32)Math.Pow(10, 3 - fraction.Length);
+                        // one or more digits, of which only the milliseconds are kept
+                        var length = position - start;
+
+                        if (length == 0)
+                        {
+                            return null;
+                        }
+
+                        for (var i = 0; i < 3; i++)
+                        {
+                            ms = ms * 10 + (i < length ? value[start + i] - '0' : 0);
+                        }
                     }
                 }
 
@@ -446,7 +480,8 @@ namespace AngleSharp.Html.InputTypes
         /// </summary>
         protected static Boolean IsLegalYear(Int32 value)
         {
-            return value >= 0 && value <= 9999;
+            // there is no year 0 (HTML 2.3.5.1), and a DateTime ends with the year 9999
+            return value >= 1 && value <= 9999;
         }
 
         /// <summary>

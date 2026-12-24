@@ -458,7 +458,10 @@ namespace AngleSharp.Html.Dom
         private FormDataSet ConstructDataSet(IHtmlElement submitter)
         {
             var formDataSet = new FormDataSet();
-            var fields = this.GetNodes<HtmlFormControlElement>();
+            // a control is associated by its form attribute as well, so it may sit anywhere in the
+            // tree of the form - the document, a shadow tree, or the subtree of a detached form
+            var root = this.GetRoot();
+            var fields = root.GetNodes<HtmlFormControlElement>();
 
             foreach (var field in fields)
             {
@@ -469,7 +472,7 @@ namespace AngleSharp.Html.Dom
             }
 
             // form-associated custom elements submit what their internals hold
-            foreach (var element in Owner.GetNodes<HtmlElement>(predicate: element => element.LocalName.IndexOf('-') >= 0))
+            foreach (var element in root.GetNodes<HtmlElement>(predicate: element => element.LocalName.IndexOf('-') >= 0))
             {
                 var name = element.GetAttribute(AttributeNames.Name);
 

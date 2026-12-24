@@ -76,22 +76,20 @@ namespace AngleSharp.Io.Processors
             return null;
         }
 
-        // the addresses of the documents around the frame, as far as they have one
+        // the addresses of all the documents around the frame - one with an opaque origin (about:blank,
+        // data:, srcdoc) is an ancestor all the same, and leaving it out let 'none' pass on no ancestors
         private static IEnumerable<Url> GetAncestors(IDocument? document)
         {
             for (var current = document; current is not null; current = current.Context?.Parent?.Active)
             {
-                var address = new Url(current.DocumentUri ?? String.Empty);
-
-                if (!address.IsInvalid && address.Origin is { Length: > 0 })
-                {
-                    yield return address;
-                }
+                yield return new Url(current.DocumentUri ?? String.Empty);
             }
         }
 
+        private static Boolean HasTupleOrigin(Url url) => !url.IsInvalid && url.Origin is { Length: > 0 };
+
         private static Boolean IsSameOrigin(Url first, Url second) =>
-            first.Origin is { Length: > 0 } origin && origin.Is(second.Origin);
+            HasTupleOrigin(first) && first.Origin!.Is(second.Origin);
 
         private static Boolean Matches(String[] sources, Url ancestor, Url self) =>
             sources.Any(source => MatchesSource(source, ancestor, self));
@@ -110,6 +108,12 @@ namespace AngleSharp.Io.Processors
 
             // 'none' and any other keyword match nothing
             if (source.StartsWith("'", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            // an opaque origin matches no scheme or host source
+            if (!HasTupleOrigin(ancestor))
             {
                 return false;
             }
