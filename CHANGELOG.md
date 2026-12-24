@@ -6,6 +6,7 @@ Released on Thursday, December 24 2026.
 - Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `<template>` after `</head>` going into the body instead of the head, and forms inside a template being blocked or closed by the form element pointer
 - Fixed `</p>` and `</br>` in SVG or MathML content missing the HTML Standard's breakout rule, which dropped them in fragments
 - Fixed U+0000 in SVG or MathML content being dropped instead of becoming U+FFFD
 - Fixed `PrettyMarkupFormatter` not escaping preserved text and throwing for preserved text at the root

@@ -176,6 +176,14 @@ namespace AngleSharp.Html.Parser
         public Boolean IsFragmentCase => _fragmentContext is not null;
 
         /// <summary>
+        /// Gets if a template is open, for the form steps that ask whether a template element
+        /// is on the stack. The template insertion modes are a stack of their own, which in a
+        /// document has an entry exactly while a template is open; it also has one for a
+        /// fragment with a template context, where the open elements are just the root.
+        /// </summary>
+        private Boolean IsTemplateOpen => _templateModes.Count != 0;
+
+        /// <summary>
         /// Gets or sets if parsing a fragment on this thread creates declarative shadow roots.
         /// </summary>
         [ThreadStatic]
@@ -329,6 +337,7 @@ namespace AngleSharp.Html.Parser
         private void Reset()
         {
             var start = _openIndex?.IndexOfTopmost(OpenElementBoundary.InsertionMode) ?? _openElements.Count - 1;
+            var hasHead = _document.Head is not null;
 
             for (var i = start; i >= 0; i--)
             {
@@ -340,7 +349,7 @@ namespace AngleSharp.Html.Parser
                     element = _fragmentContext;
                 }
 
-                var mode = element.SelectMode(last, _templateModes);
+                var mode = element.SelectMode(last, _templateModes, hasHead);
 
                 if (mode.HasValue)
                 {
@@ -1066,7 +1075,7 @@ namespace AngleSharp.Html.Parser
                         AddElement(frameSetElement, ref token);
                         _currentMode = HtmlTreeMode.InFrameset;
                     }
-                    else if (TagNames.AllHeadNoTemplate.Contains(tagName))
+                    else if (TagNames.AllAfterHead.Contains(tagName))
                     {
                         RaiseErrorOccurred(HtmlParseError.TagMustBeInHead, ref token);
                         var head = _document.Head;
@@ -1098,6 +1107,11 @@ namespace AngleSharp.Html.Parser
                     if (token.Name.IsOneOf(TagNames.Html, TagNames.Body, TagNames.Br))
                     {
                         break;
+                    }
+                    else if (token.Name.Is(TagNames.Template))
+                    {
+                        InHead(ref token);
+                        return;
                     }
 
                     RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
@@ -1206,15 +1220,22 @@ namespace AngleSharp.Html.Parser
             }
             else if (tagName.Is(TagNames.Form))
             {
-                if (_currentFormElement is null)
+                // Inside a template the form element pointer neither blocks a form nor
+                // points to the new one.
+                if (_currentFormElement is null || IsTemplateOpen)
                 {
                     if (IsInButtonScope())
                     {
                         InBodyEndTagParagraph(ref tag);
                     }
 
-                    _currentFormElement = _elementFactory.CreateForm(_document);
-                    AddElement(_currentFormElement, ref tag);
+                    var form = _elementFactory.CreateForm(_document);
+                    AddElement(form, ref tag);
+
+                    if (!IsTemplateOpen)
+                    {
+                        _currentFormElement = form;
+                    }
                 }
                 else
                 {
@@ -1601,6 +1622,27 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllFormatting.Contains(tagName))
             {
                 HeisenbergAlgorithm(ref tag);
+            }
+            else if (tagName.Is(TagNames.Form) && IsTemplateOpen)
+            {
+                // With a template open the form element pointer is not used: the end tag
+                // closes the form in scope, together with everything still open inside it.
+                if (IsInScope(TagNames.Form))
+                {
+                    GenerateImpliedEndTags();
+
+                    if (!CurrentNode.LocalName.Is(TagNames.Form))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.FormClosedWrong, ref tag);
+                    }
+
+                    ClearStackBackTo(TagNames.Form);
+                    CloseCurrentNode();
+                }
+                else
+                {
+                    RaiseErrorOccurred(HtmlParseError.FormNotInScope, ref tag);
+                }
             }
             else if (tagName.Is(TagNames.Form))
             {

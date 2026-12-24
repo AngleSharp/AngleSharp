@@ -4724,5 +4724,188 @@
             Assert.AreEqual("body", dochtml0body1.GetTagName());
             Assert.AreEqual(NodeType.Element, dochtml0body1.NodeType);
         }
+
+        [Test]
+        public void TemplateAfterHeadGoesIntoHead()
+        {
+            // template.dat #111
+            var source = "<head></head><template>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|   <body>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void TemplateWithTextAfterHeadGoesIntoHead()
+        {
+            // template.dat #112
+            var source = "<head></head><template>Foo</template>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|         \"Foo\"",
+                "|   <body>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void TemplateAfterHeadBeforeSecondHead()
+        {
+            // template.dat #113
+            var source = "<html><head></head><template></template><head>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|   <body>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void TemplateAfterHeadKeepsFramesetOk()
+        {
+            // template.dat #46
+            var source = "<head></head><template></template><p><frameset>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|   <frameset>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NestedFormInsideTemplate()
+        {
+            // template.dat #119
+            var source = "<template><form><form><input></template>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|         <form>",
+                "|           <form>",
+                "|             <input>",
+                "|   <body>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void NestedFormInsideTemplateFragment()
+        {
+            // template.dat #120
+            var source = "<form><form>";
+            var expected = new[]
+            {
+                "| <form>",
+                "|   <form>",
+            };
+
+            TreeDump.AssertFragment(source, "template", expected);
+        }
+
+        [Test]
+        public void FormAfterTemplateInsideTemplatedForm()
+        {
+            // template.dat #121
+            var source = "<template><form><template></template><form></template>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|         <form>",
+                "|           <template>",
+                "|             content",
+                "|           <form>",
+                "|   <body>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void FormAfterInnerTemplateInsideTemplate()
+        {
+            // template.dat #122
+            var source = "<template><template><form></template><form></template>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|     <template>",
+                "|       content",
+                "|         <template>",
+                "|           content",
+                "|             <form>",
+                "|         <form>",
+                "|   <body>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void FormInsideTemplateInsideForm()
+        {
+            // template.dat #123
+            var source = "<form><template><form></template><form>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <form>",
+                "|       <template>",
+                "|         content",
+                "|           <form>",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void EndTagFormInTemplateFragmentPopsUpToForm()
+        {
+            // template.dat #124
+            var source = "<br>BC<form>D<div>E</form>F</div>G";
+            var expected = new[]
+            {
+                "| <br>",
+                "| \"BC\"",
+                "| <form>",
+                "|   \"D\"",
+                "|   <div>",
+                "|     \"E\"",
+                "| \"FG\"",
+            };
+
+            TreeDump.AssertFragment(source, "template", expected);
+        }
     }
 }
