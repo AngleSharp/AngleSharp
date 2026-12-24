@@ -1,11 +1,12 @@
 # 1.11.4
 
-Released on TBD.
+Released on Thursday, December 24 2026.
 
 - Improved performance of parsing many `<meta>` elements (#1475)
 - Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `</p>` and `</br>` in SVG or MathML content missing the HTML Standard's breakout rule, which dropped them in fragments
 - Fixed U+0000 in SVG or MathML content being dropped instead of becoming U+FFFD
 - Fixed `PrettyMarkupFormatter` not escaping preserved text and throwing for preserved text at the root
 - Fixed the pooled tokenizer buffer moving the wrong number of characters when removing text and reading past its array

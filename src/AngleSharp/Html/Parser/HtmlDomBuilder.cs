@@ -3835,6 +3835,14 @@ namespace AngleSharp.Html.Parser
                 case HtmlTokenType.EndTag:
                 {
                     var tagName = token.Name;
+
+                    if (tagName.IsOneOf(TagNames.Br, TagNames.P))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
+                        ForeignBreakout(ref token);
+                        return;
+                    }
+
                     var node = CurrentNode;
 
                     // Only a script end tag finishes a script here; any other end tag walks the
@@ -3956,7 +3964,17 @@ namespace AngleSharp.Html.Parser
         private void ForeignNormalTag(ref StructHtmlToken tag)
         {
             RaiseErrorOccurred(HtmlParseError.TagCannotStartHere, ref tag);
+            ForeignBreakout(ref tag);
+        }
 
+        /// <summary>
+        /// Leaves foreign content for a breakout start tag, or for a br or p end tag: pops
+        /// up to a MathML text integration point, an HTML integration point or an HTML
+        /// element and reprocesses the token in the current insertion mode.
+        /// </summary>
+        /// <param name="tag">The token to reprocess.</param>
+        private void ForeignBreakout(ref StructHtmlToken tag)
+        {
             // The fragment case has no exception here: its root html element is in the HTML
             // namespace, so the loop stops there at the latest. That is also why the token is
             // reprocessed through Home rather than Consume - with an SVG or MathML context the
