@@ -100,6 +100,19 @@ public class RepeatedElementParsingTests
         Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} radio buttons of other forms took {elapsed.TotalSeconds:F1}s.");
     }
 
+    [TestCase("<meta>")]
+    [TestCase("<meta charset=utf-8>")]
+    public void ManyMetaElements(String content)
+    {
+        // Each meta element can change the encoding, but only a new encoding needs a new search
+        // of the source for U+FFFF (#1475)
+        const Int32 count = 300_000;
+        var (document, elapsed) = Parse(String.Concat(Enumerable.Repeat(content, count)));
+
+        Assert.AreEqual(count, document.Head.ChildElementCount);
+        Assert.That(elapsed, Is.LessThan(Bound), $"Parsing {count} times {content} took {elapsed.TotalSeconds:F1}s.");
+    }
+
     private static (IHtmlDocument Document, TimeSpan Elapsed) Parse(String source)
     {
         var stopwatch = Stopwatch.StartNew();
