@@ -8,7 +8,7 @@
     /// </summary>
     sealed class HtmlPlaintextElement : HtmlElement
     {
-        public HtmlPlaintextElement(Document owner, String prefix)
+        public HtmlPlaintextElement(Document owner, String? prefix = null)
             : base(owner, TagNames.Plaintext, prefix, NodeFlags.Special | NodeFlags.LiteralText)
         {
         }

@@ -31,20 +31,24 @@ namespace AngleSharp.Dom
         /// <returns>The prefix or null, if the namespace could not be found.</returns>
         public static String? LocatePrefixFor(this IElement element, String namespaceUri)
         {
-            if (element.NamespaceUri.Is(namespaceUri) && element.Prefix != null)
+            // a loop over the ancestors rather than a call per level of them
+            for (IElement? current = element; current is not null; current = current.ParentElement)
             {
-                return element.Prefix;
-            }
-
-            foreach (var attr in element.PeekAttributes())
-            {
-                if (attr.Prefix.Is(NamespaceNames.XmlNsPrefix) && attr.Value.Is(namespaceUri))
+                if (current.NamespaceUri.Is(namespaceUri) && current.Prefix != null)
                 {
-                    return attr.LocalName;
+                    return current.Prefix;
+                }
+
+                foreach (var attr in current.PeekAttributes())
+                {
+                    if (attr.Prefix.Is(NamespaceNames.XmlNsPrefix) && attr.Value.Is(namespaceUri))
+                    {
+                        return attr.LocalName;
+                    }
                 }
             }
 
-            return element.ParentElement?.LocatePrefixFor(namespaceUri);
+            return null;
         }
 
         /// <summary>
@@ -55,20 +59,23 @@ namespace AngleSharp.Dom
         /// <returns>The url of the namespace or null, if the prefix could not be found.</returns>
         public static String? LocateNamespaceFor(this IElement element, String prefix)
         {
-            var ns = element.GivenNamespaceUri;
-            var px = element.Prefix;
-
-            if (String.IsNullOrEmpty(ns) || !px.Is(prefix))
+            // a loop over the ancestors rather than a call per level of them
+            for (IElement? current = element; current is not null; current = current.ParentElement)
             {
-                var success = prefix is not null ? element.TryLocateCustomNamespace(prefix, out ns) : element.TryLocateStandardNamespace(out ns);
+                var ns = current.GivenNamespaceUri;
 
-                if (!success)
+                if (!String.IsNullOrEmpty(ns) && current.Prefix.Is(prefix))
                 {
-                    ns = element.ParentElement?.LocateNamespaceFor(prefix!);
+                    return ns;
+                }
+
+                if (prefix is not null ? current.TryLocateCustomNamespace(prefix, out ns) : current.TryLocateStandardNamespace(out ns))
+                {
+                    return ns;
                 }
             }
 
-            return ns;
+            return null;
         }
 
         /// <summary>
