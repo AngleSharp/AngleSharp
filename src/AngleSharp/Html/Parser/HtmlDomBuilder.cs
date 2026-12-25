@@ -176,6 +176,15 @@ namespace AngleSharp.Html.Parser
         public Boolean IsFragmentCase => _fragmentContext is not null;
 
         /// <summary>
+        /// Gets if a fragment is parsed for a select, in which a select or input start tag is
+        /// ignored rather than closing the select.
+        /// </summary>
+        private Boolean IsSelectFragment =>
+            _fragmentContext is not null &&
+            (_fragmentContext.Flags & NodeFlags.HtmlMember) != NodeFlags.None &&
+            _fragmentContext.LocalName.Is(TagNames.Select);
+
+        /// <summary>
         /// Gets if a template is open, for the form steps that ask whether a template element
         /// is on the stack. The template insertion modes are a stack of their own, which in a
         /// document has an entry exactly while a template is open; it also has one for a
@@ -549,14 +558,6 @@ namespace AngleSharp.Html.Parser
 
                 case HtmlTreeMode.InCell:
                     InCell(ref token);
-                    return;
-
-                case HtmlTreeMode.InSelect:
-                    InSelect(ref token);
-                    return;
-
-                case HtmlTreeMode.InSelectInTable:
-                    InSelectInTable(ref token);
                     return;
 
                 case HtmlTreeMode.InTemplate:
@@ -1208,6 +1209,18 @@ namespace AngleSharp.Html.Parser
             }
             else if (tagName.Is(TagNames.Input))
             {
+                if (IsSelectFragment)
+                {
+                    RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref tag);
+                    return;
+                }
+
+                if (IsInScope(TagNames.Select))
+                {
+                    RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref tag);
+                    CloseSelect();
+                }
+
                 ReconstructFormatting();
                 var inputElement = _elementFactory.Create(_document, TagNames.Input);
                 AddElement(inputElement, ref tag, acknowledgeSelfClosing: true);
@@ -1315,6 +1328,17 @@ namespace AngleSharp.Html.Parser
                     InBodyEndTagParagraph(ref tag);
                 }
 
+                // Within a select an hr separates options: it closes an open option or optgroup
+                if (IsInScope(TagNames.Select))
+                {
+                    GenerateImpliedEndTags();
+
+                    if (IsInScope(TagNames.Option) || IsInScope(TagNames.Optgroup))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref tag);
+                    }
+                }
+
                 var hr = _elementFactory.Create(_document, TagNames.Hr);
                 AddElement(hr, ref tag, acknowledgeSelfClosing: true);
                 CloseCurrentNode();
@@ -1332,22 +1356,58 @@ namespace AngleSharp.Html.Parser
             }
             else if (tagName.Is(TagNames.Select))
             {
-                ReconstructFormatting();
-                var select = _elementFactory.Create(_document, TagNames.Select);
-                AddElement(select, ref tag);
-                _frameset = false;
-                _currentMode = _currentMode switch
+                // There are no select insertion modes any more: a select is parsed in body,
+                // and a nested select start tag closes the open one instead of nesting.
+                if (IsSelectFragment)
                 {
-                    HtmlTreeMode.InTable or HtmlTreeMode.InTableBody or HtmlTreeMode.InCaption or HtmlTreeMode.InRow or HtmlTreeMode.InCell => HtmlTreeMode.InSelectInTable,
-                    _ => HtmlTreeMode.InSelect,
-                };
+                    RaiseErrorOccurred(HtmlParseError.SelectNesting, ref tag);
+                }
+                else if (IsInScope(TagNames.Select))
+                {
+                    RaiseErrorOccurred(HtmlParseError.SelectNesting, ref tag);
+                    CloseSelect();
+                }
+                else
+                {
+                    ReconstructFormatting();
+                    var select = _elementFactory.Create(_document, TagNames.Select);
+                    AddElement(select, ref tag);
+                    _frameset = false;
+                }
             }
-            else if (tagName.IsOneOf(TagNames.Optgroup, TagNames.Option))
+            else if (tagName.Is(TagNames.Option))
             {
-                if (CurrentNode.LocalName.Is(TagNames.Option))
+                if (IsInScope(TagNames.Select))
                 {
-                    var temp = StructHtmlToken.Close(TagNames.Option);
-                    InBodyEndTagAnythingElse(ref temp);
+                    GenerateImpliedEndTagsExceptFor(TagNames.Optgroup);
+
+                    if (IsInScope(TagNames.Option))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref tag);
+                    }
+                }
+                else if (CurrentNode.LocalName.Is(TagNames.Option))
+                {
+                    CloseCurrentNode();
+                }
+
+                ReconstructFormatting();
+                AddElement(ref tag);
+            }
+            else if (tagName.Is(TagNames.Optgroup))
+            {
+                if (IsInScope(TagNames.Select))
+                {
+                    GenerateImpliedEndTags();
+
+                    if (IsInScope(TagNames.Option) || IsInScope(TagNames.Optgroup))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref tag);
+                    }
+                }
+                else if (CurrentNode.LocalName.Is(TagNames.Option))
+                {
+                    CloseCurrentNode();
                 }
 
                 ReconstructFormatting();
@@ -2346,268 +2406,6 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// See 8.2.5.4.16 The "in select" insertion mode.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InSelect(ref StructHtmlToken token)
-        {
-            switch (token.Type)
-            {
-                case HtmlTokenType.Character:
-                {
-                    AddCharacters(token.Data);
-                    return;
-                }
-                case HtmlTokenType.Comment:
-                {
-                    CurrentNode.AddComment(ref token);
-                    return;
-                }
-                case HtmlTokenType.Doctype:
-                {
-                    RaiseErrorOccurred(HtmlParseError.DoctypeTagInappropriate, ref token);
-                    return;
-                }
-                case HtmlTokenType.StartTag:
-                {
-                    var tagName = token.Name;
-
-                    if (tagName.Is(TagNames.Html))
-                    {
-                        InBody(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Option))
-                    {
-                        if (CurrentNode.LocalName.Is(TagNames.Option))
-                        {
-                            InSelectEndTagOption(ref token);
-                        }
-
-                        var option = _elementFactory.Create(_document, TagNames.Option);
-                        AddElement(option, ref token);
-                    }
-                    else if (tagName.Is(TagNames.Optgroup))
-                    {
-                        if (CurrentNode.LocalName.Is(TagNames.Option))
-                        {
-                            InSelectEndTagOption(ref token);
-                        }
-
-                        if (CurrentNode.LocalName.Is(TagNames.Optgroup))
-                        {
-                            InSelectEndTagOptgroup(ref token);
-                        }
-
-                        var optgroup = _elementFactory.Create(_document, TagNames.Optgroup);
-                        AddElement(optgroup, ref token);
-                    }
-                    else if (tagName.Is(TagNames.Button))
-                    {
-                        var button = _elementFactory.Create(_document, TagNames.Button);
-                        AddElement(button, ref token);
-                    }
-                    else if (tagName.Is(TagNames.Select))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.SelectNesting, ref token);
-                        InSelectEndTagSelect();
-                    }
-                    else if (TagNames.AllInput.Contains(tagName))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref token);
-
-                        if (IsInSelectScope(TagNames.Select))
-                        {
-                            InSelectEndTagSelect();
-                            Home(ref token);
-                        }
-                    }
-                    else if (tagName.IsOneOf(TagNames.Template, TagNames.Script) || IsCustomElementEverywhere(tagName))
-                    {
-                        InHead(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Xmp))
-                    {
-                        InBody(ref token);
-                    }
-                    else if (!CurrentNode.LocalName.Is(TagNames.Select))
-                    {
-                        var element = _elementFactory.CreateUnknown(_document, tagName);
-                        AddElement(element, ref token);
-                    }
-                    else
-                    {
-                        RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref token);
-                    }
-
-                    return;
-                }
-                case HtmlTokenType.EndTag:
-                {
-                    var tagName = token.Name;
-
-                    if (tagName.Is(TagNames.Template) || IsCustomElementEverywhere(tagName))
-                    {
-                        InHead(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Optgroup))
-                    {
-                        InSelectEndTagOptgroup(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Option))
-                    {
-                        InSelectEndTagOption(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Select) && IsInSelectScope(TagNames.Select))
-                    {
-                        InSelectEndTagSelect();
-                    }
-                    else if (tagName.Is(TagNames.Select))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.SelectNotInScope, ref token);
-                    }
-                    else if (!CurrentNode.LocalName.Is(TagNames.Select))
-                    {
-                        // The root element is the current node if the select is only the context
-                        if (_openElements.Count > 1 && CurrentNode.LocalName.Is(tagName))
-                        {
-                            CloseCurrentNode();
-                        }
-                        else
-                        {
-                            RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref token);
-                        }
-                    }
-                    else
-                    {
-                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
-                    }
-
-                    return;
-                }
-                case HtmlTokenType.EndOfFile:
-                {
-                    InBody(ref token);
-                    return;
-                }
-                default:
-                {
-                    RaiseErrorOccurred(HtmlParseError.TokenNotPossible, ref token);
-                    return;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Intermediate step - as long as customizable select is not finished.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InButtonInSelect(ref StructHtmlToken token)
-        {
-            if (token.Type == HtmlTokenType.StartTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Select) || tagName.Is(TagNames.Option) || tagName.Is(TagNames.Optgroup))
-                {
-                    InSelect(ref token);
-                    return;
-                }
-            }
-
-            if (token.Type == HtmlTokenType.EndTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Button) && CurrentNode.LocalName.Is(TagNames.Button))
-                {
-                    CloseCurrentNode();
-                    _currentMode = HtmlTreeMode.InSelect;
-                    return;
-                }
-            }
-
-            InBody(ref token);
-        }
-
-        /// <summary>
-        /// Intermediate step - as long as customizable select is not finished.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InOptionInSelect(ref StructHtmlToken token)
-        {
-            if (token.Type == HtmlTokenType.StartTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Select) || tagName.Is(TagNames.Option) || tagName.Is(TagNames.Optgroup))
-                {
-                    InSelect(ref token);
-                    return;
-                }
-            }
-
-            if (token.Type == HtmlTokenType.EndTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Option) && CurrentNode.LocalName.Is(TagNames.Option))
-                {
-                    CloseCurrentNode();
-                    _currentMode = HtmlTreeMode.InSelect;
-                    return;
-                }
-            }
-
-            InBody(ref token);
-        }
-
-        /// <summary>
-        /// See 8.2.5.4.17 The "in select in table" insertion mode.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InSelectInTable(ref StructHtmlToken token)
-        {
-            switch (token.Type)
-            {
-                case HtmlTokenType.StartTag:
-                {
-                    var tagName = token.Name;
-
-                    if (TagNames.AllTableSelects.Contains(tagName))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref token);
-                        InSelectEndTagSelect();
-                        Home(ref token);
-                        return;
-                    }
-
-                    break;
-                }
-                case HtmlTokenType.EndTag:
-                {
-                    var tagName = token.Name;
-
-                    if (TagNames.AllTableSelects.Contains(tagName))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
-
-                        if (IsInTableScope(tagName))
-                        {
-                            InSelectEndTagSelect();
-                            Home(ref token);
-                        }
-
-                        return;
-                    }
-
-                    break;
-                }
-            }
-
-            InSelect(ref token);
-        }
-
-        /// <summary>
         /// See 8.2.5.4.18 The "in template" insertion mode.
         /// </summary>
         /// <param name="token">The passed token.</param>
@@ -3118,45 +2916,6 @@ namespace AngleSharp.Html.Parser
             else
             {
                 RaiseErrorOccurred(HtmlParseError.TableSectionNotInScope, ref tag);
-            }
-        }
-
-        /// <summary>
-        /// Acts if a option end tag had been seen in the InSelect state.
-        /// </summary>
-        /// <param name="token">The actual tag token.</param>
-        private void InSelectEndTagOption(ref StructHtmlToken token)
-        {
-            if (CurrentNode.LocalName.Is(TagNames.Option))
-            {
-                CloseCurrentNode();
-            }
-            else
-            {
-                RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref token);
-            }
-        }
-
-        /// <summary>
-        /// Acts if a optgroup end tag had been seen in the InSelect state.
-        /// </summary>
-        /// <param name="token">The actual tag token.</param>
-        private void InSelectEndTagOptgroup(ref StructHtmlToken token)
-        {
-            if (_openElements.Count > 1 &&
-                _openElements[_openElements.Count - 1].LocalName.Is(TagNames.Option) &&
-                _openElements[_openElements.Count - 2].LocalName.Is(TagNames.Optgroup))
-            {
-                CloseCurrentNode();
-            }
-
-            if (CurrentNode.LocalName.Is(TagNames.Optgroup))
-            {
-                CloseCurrentNode();
-            }
-            else
-            {
-                RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref token);
             }
         }
 
@@ -3698,21 +3457,13 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// Act as if an select end tag has been found in the InSelect state.
+        /// Pops elements until a select element has been popped, for a select or input start
+        /// tag while a select is in scope.
         /// </summary>
-        /// <returns>True if the token was not ignored, otherwise false.</returns>
-        private void InSelectEndTagSelect()
+        private void CloseSelect()
         {
-            // With a select as the context of a fragment there may be none to close, and going
-            // back to one nevertheless would take the root element off the stack as well
-            if (!TagCurrentlyOpen(TagNames.Select))
-            {
-                return;
-            }
-
             ClearStackBackTo(TagNames.Select);
             CloseCurrentNode();
-            Reset();
         }
 
         /// <summary>
@@ -4157,30 +3908,6 @@ namespace AngleSharp.Html.Parser
                     return true;
                 }
                 else if (node.Flags.HasFlag(NodeFlags.HtmlTableScoped))
-                {
-                    return false;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// Determines if the given tag name is in the select scope.
-        /// </summary>
-        /// <param name="tagName">The tag name to check.</param>
-        /// <returns>True if it is in scope, otherwise false.</returns>
-        private Boolean IsInSelectScope(StringOrMemory tagName)
-        {
-            for (var i = _openElements.Count - 1; i >= 0; i--)
-            {
-                var node = _openElements[i];
-
-                if (IsHtmlElement(node, tagName))
-                {
-                    return true;
-                }
-                else if (!node.Flags.HasFlag(NodeFlags.HtmlSelectScoped))
                 {
                     return false;
                 }

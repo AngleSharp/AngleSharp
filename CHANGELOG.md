@@ -5,6 +5,7 @@ Released on Friday, December 25 2026.
 - Improved performance of parsing many `<meta>` elements (#1475)
 - Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Updated `<select>` parsing to the customizable select rules: no select insertion modes, any content inside a select, and `<selectedcontent>` mirroring the selected option
 - Fixed SVG attributes `contentScriptType`, `contentStyleType`, `externalResourcesRequired` and `filterRes` still being case-adjusted, which the HTML Standard no longer does
 - Fixed `<menuitem>` being parsed as a void element; it is an ordinary element in the HTML Standard
 - Fixed text in and after a `<frameset>` keeping only its leading whitespace instead of every whitespace character

@@ -843,7 +843,7 @@ namespace AngleSharp.Dom
         {
             Ol, Ul, Dl, Fieldset, Button, Figcaption, Figure, Article, Aside, BlockQuote,
             Center, Address, Dialog, Dir, Summary, Details, Listing, Footer, Header, Nav,
-            Section, Menu, Hgroup, Main, Pre
+            Section, Menu, Hgroup, Main, Pre, Select
         };
 
         internal static readonly HashSet<StringOrMemory> AllBody = new (WellKnownNameComparer.Instance)
@@ -855,11 +855,6 @@ namespace AngleSharp.Dom
         internal static readonly HashSet<StringOrMemory> AllBodyObsolete = new (WellKnownNameComparer.Instance)
         {
             Applet, Marquee, Object
-        };
-
-        internal static readonly HashSet<StringOrMemory> AllInput = new (WellKnownNameComparer.Instance)
-        {
-            Input, Keygen, Textarea
         };
 
         internal static readonly HashSet<StringOrMemory> AllBasicBlocks = new (WellKnownNameComparer.Instance)
@@ -937,11 +932,6 @@ namespace AngleSharp.Dom
             Tbody, Tr, Thead, Th, Tfoot, Td
         };
 
-        internal static readonly HashSet<StringOrMemory> AllTableSelects = new (WellKnownNameComparer.Instance)
-        {
-            Tr, Table, Tbody, Tfoot, Thead, Td, Th, Caption
-        };
-
         internal static readonly HashSet<StringOrMemory> AllTableCells = new (WellKnownNameComparer.Instance)
         {
             Td, Th
@@ -952,7 +942,7 @@ namespace AngleSharp.Dom
         /// </summary>
         internal static readonly HashSet<StringOrMemory> AllInsertionModes = new (WellKnownNameComparer.Instance)
         {
-            Select, Td, Th, Tr, Tbody, Tfoot, Thead, Body, Table, Caption, Colgroup, Template, Html, Head, Frameset
+            Td, Th, Tr, Tbody, Tfoot, Thead, Body, Table, Caption, Colgroup, Template, Html, Head, Frameset
         };
 
         internal static readonly HashSet<StringOrMemory> AllTableCellsRows = new (WellKnownNameComparer.Instance)

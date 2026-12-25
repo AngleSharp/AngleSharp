@@ -21,11 +21,7 @@ namespace AngleSharp.Html.Parser
             {
                 var tagName = element.LocalName;
 
-                if (tagName.Is(TagNames.Select))
-                {
-                    return HtmlTreeMode.InSelect;
-                }
-                else if (TagNames.AllTableCells.Contains(tagName))
+                if (TagNames.AllTableCells.Contains(tagName))
                 {
                     return isLast ? HtmlTreeMode.InBody : HtmlTreeMode.InCell;
                 }

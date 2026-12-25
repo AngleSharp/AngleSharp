@@ -134,6 +134,7 @@ namespace AngleSharp.Html.Dom
         {
             base.SetupElement();
             SelectionOwner?.UpdateOptions(this, true);
+            this.GetAncestor<HtmlSelectElement>()?.CloneIntoSelectedContent(this);
         }
 
         /// <inheritdoc />
