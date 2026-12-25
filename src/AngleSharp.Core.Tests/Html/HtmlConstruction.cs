@@ -1995,311 +1995,86 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void TestMethod40()
         {
-            var doc = (@"<!doctype html><form><isindex>").ToHtmlDocument();
+            var source = "<!doctype html><form><isindex>";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <form>",
+                "|       <isindex>",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1).Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1];
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1form0 = dochtml1body1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1body1form0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0).Attributes.Length);
-            Assert.AreEqual("form", dochtml1body1form0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0.NodeType);
-
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void TestMethod41()
         {
-            var doc = (@"<!doctype html><isindex action=""POST"">").ToHtmlDocument();
+            var source = "<!doctype html><isindex action=\"POST\">";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <isindex>",
+                "|       action=\"POST\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1).Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1];
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1form0 = dochtml1body1.ChildNodes[0];
-            Assert.AreEqual(3, dochtml1body1form0.ChildNodes.Length);
-            Assert.AreEqual(1, ((Element)dochtml1body1form0).Attributes.Length);
-            Assert.AreEqual("form", dochtml1body1form0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0.NodeType);
-
-            Assert.IsNotNull(((Element)dochtml1body1form0).GetAttribute("action"));
-            Assert.AreEqual("POST", ((Element)dochtml1body1form0).GetAttribute("action"));
-
-            var dochtml1body1form0hr0 = dochtml1body1form0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1body1form0hr0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr0).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr0.NodeType);
-
-            var dochtml1body1form0label1 = dochtml1body1form0.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1body1form0label1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0label1).Attributes.Length);
-            Assert.AreEqual("label", dochtml1body1form0label1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1.NodeType);
-
-            var dochtml1body1form0label1Text0 = dochtml1body1form0label1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1form0label1Text0.NodeType);
-            Assert.AreEqual("This is a searchable index. Enter search keywords: ", dochtml1body1form0label1Text0.TextContent);
-
-            var dochtml1body1form0label1input1 = dochtml1body1form0label1.ChildNodes[1];
-            Assert.AreEqual(0, dochtml1body1form0label1input1.ChildNodes.Length);
-            Assert.AreEqual(1, ((Element)dochtml1body1form0label1input1).Attributes.Length);
-            Assert.AreEqual("input", dochtml1body1form0label1input1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1input1.NodeType);
-
-            Assert.IsNotNull(((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-            Assert.AreEqual("isindex", ((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-
-            var dochtml1body1form0hr2 = dochtml1body1form0.ChildNodes[2];
-            Assert.AreEqual(0, dochtml1body1form0hr2.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr2).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr2.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr2.NodeType);
-
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void TestMethod42()
         {
-            var doc = (@"<!doctype html><isindex prompt=""this is isindex"">").ToHtmlDocument();
+            var source = "<!doctype html><isindex prompt=\"this is isindex\">";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <isindex>",
+                "|       prompt=\"this is isindex\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1).Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1];
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1form0 = dochtml1body1.ChildNodes[0];
-            Assert.AreEqual(3, dochtml1body1form0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0).Attributes.Length);
-            Assert.AreEqual("form", dochtml1body1form0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0.NodeType);
-
-            var dochtml1body1form0hr0 = dochtml1body1form0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1body1form0hr0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr0).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr0.NodeType);
-
-            var dochtml1body1form0label1 = dochtml1body1form0.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1body1form0label1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0label1).Attributes.Length);
-            Assert.AreEqual("label", dochtml1body1form0label1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1.NodeType);
-
-            var dochtml1body1form0label1Text0 = dochtml1body1form0label1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1form0label1Text0.NodeType);
-            Assert.AreEqual("this is isindex", dochtml1body1form0label1Text0.TextContent);
-
-            var dochtml1body1form0label1input1 = dochtml1body1form0label1.ChildNodes[1];
-            Assert.AreEqual(0, dochtml1body1form0label1input1.ChildNodes.Length);
-            Assert.AreEqual(1, ((Element)dochtml1body1form0label1input1).Attributes.Length);
-            Assert.AreEqual("input", dochtml1body1form0label1input1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1input1.NodeType);
-
-            Assert.IsNotNull(((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-            Assert.AreEqual("isindex", ((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-
-            var dochtml1body1form0hr2 = dochtml1body1form0.ChildNodes[2];
-            Assert.AreEqual(0, dochtml1body1form0hr2.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr2).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr2.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr2.NodeType);
-
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void TestMethod43()
         {
-            var doc = (@"<!doctype html><isindex type=""hidden"">").ToHtmlDocument();
+            var source = "<!doctype html><isindex type=\"hidden\">";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <isindex>",
+                "|       type=\"hidden\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1).Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1];
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1form0 = dochtml1body1.ChildNodes[0];
-            Assert.AreEqual(3, dochtml1body1form0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0).Attributes.Length);
-            Assert.AreEqual("form", dochtml1body1form0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0.NodeType);
-
-            var dochtml1body1form0hr0 = dochtml1body1form0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1body1form0hr0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr0).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr0.NodeType);
-
-            var dochtml1body1form0label1 = dochtml1body1form0.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1body1form0label1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0label1).Attributes.Length);
-            Assert.AreEqual("label", dochtml1body1form0label1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1.NodeType);
-
-            var dochtml1body1form0label1Text0 = dochtml1body1form0label1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1form0label1Text0.NodeType);
-            Assert.AreEqual("This is a searchable index. Enter search keywords: ", dochtml1body1form0label1Text0.TextContent);
-
-            var dochtml1body1form0label1input1 = dochtml1body1form0label1.ChildNodes[1];
-            Assert.AreEqual(0, dochtml1body1form0label1input1.ChildNodes.Length);
-            Assert.AreEqual(2, ((Element)dochtml1body1form0label1input1).Attributes.Length);
-            Assert.AreEqual("input", dochtml1body1form0label1input1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1input1.NodeType);
-
-            Assert.IsNotNull(((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-            Assert.AreEqual("isindex", ((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-
-            Assert.IsNotNull(((Element)dochtml1body1form0label1input1).GetAttribute("type"));
-            Assert.AreEqual("hidden", ((Element)dochtml1body1form0label1input1).GetAttribute("type"));
-
-            var dochtml1body1form0hr2 = dochtml1body1form0.ChildNodes[2];
-            Assert.AreEqual(0, dochtml1body1form0hr2.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr2).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr2.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr2.NodeType);
-
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void TestMethod44()
         {
-            var doc = (@"<!doctype html><isindex name=""foo"">").ToHtmlDocument();
+            var source = "<!doctype html><isindex name=\"foo\">";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <isindex>",
+                "|       name=\"foo\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1).Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1];
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1form0 = dochtml1body1.ChildNodes[0];
-            Assert.AreEqual(3, dochtml1body1form0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0).Attributes.Length);
-            Assert.AreEqual("form", dochtml1body1form0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0.NodeType);
-
-            var dochtml1body1form0hr0 = dochtml1body1form0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1body1form0hr0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr0).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr0.NodeType);
-
-            var dochtml1body1form0label1 = dochtml1body1form0.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1body1form0label1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0label1).Attributes.Length);
-            Assert.AreEqual("label", dochtml1body1form0label1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1.NodeType);
-
-            var dochtml1body1form0label1Text0 = dochtml1body1form0label1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1form0label1Text0.NodeType);
-            Assert.AreEqual("This is a searchable index. Enter search keywords: ", dochtml1body1form0label1Text0.TextContent);
-
-            var dochtml1body1form0label1input1 = dochtml1body1form0label1.ChildNodes[1];
-            Assert.AreEqual(0, dochtml1body1form0label1input1.ChildNodes.Length);
-            Assert.AreEqual(1, ((Element)dochtml1body1form0label1input1).Attributes.Length);
-            Assert.AreEqual("input", dochtml1body1form0label1input1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0label1input1.NodeType);
-
-            Assert.IsNotNull(((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-            Assert.AreEqual("isindex", ((Element)dochtml1body1form0label1input1).GetAttribute("name"));
-
-            var dochtml1body1form0hr2 = dochtml1body1form0.ChildNodes[2];
-            Assert.AreEqual(0, dochtml1body1form0hr2.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1form0hr2).Attributes.Length);
-            Assert.AreEqual("hr", dochtml1body1form0hr2.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1form0hr2.NodeType);
-
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]

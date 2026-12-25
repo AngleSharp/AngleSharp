@@ -84,7 +84,6 @@
 #data
 <!doctype html><form><isindex>
 #errors
-(1,30): deprecated-tag
 (1,30): expected-closing-tag-but-got-eof
 #document
 | <!DOCTYPE html>
@@ -92,76 +91,55 @@
 |   <head>
 |   <body>
 |     <form>
+|       <isindex>
 
 #data
 <!doctype html><isindex action="POST">
 #errors
-(1,38): deprecated-tag
+(1,38): expected-closing-tag-but-got-eof
 #document
 | <!DOCTYPE html>
 | <html>
 |   <head>
 |   <body>
-|     <form>
+|     <isindex>
 |       action="POST"
-|       <hr>
-|       <label>
-|         "This is a searchable index. Enter search keywords: "
-|         <input>
-|           name="isindex"
-|       <hr>
 
 #data
 <!doctype html><isindex prompt="this is isindex">
 #errors
-(1,49): deprecated-tag
+(1,49): expected-closing-tag-but-got-eof
 #document
 | <!DOCTYPE html>
 | <html>
 |   <head>
 |   <body>
-|     <form>
-|       <hr>
-|       <label>
-|         "this is isindex"
-|         <input>
-|           name="isindex"
-|       <hr>
+|     <isindex>
+|       prompt="this is isindex"
 
 #data
 <!doctype html><isindex type="hidden">
 #errors
-(1,38): deprecated-tag
+(1,38): expected-closing-tag-but-got-eof
 #document
 | <!DOCTYPE html>
 | <html>
 |   <head>
 |   <body>
-|     <form>
-|       <hr>
-|       <label>
-|         "This is a searchable index. Enter search keywords: "
-|         <input>
-|           name="isindex"
-|           type="hidden"
-|       <hr>
+|     <isindex>
+|       type="hidden"
 
 #data
 <!doctype html><isindex name="foo">
 #errors
-(1,35): deprecated-tag
+(1,35): expected-closing-tag-but-got-eof
 #document
 | <!DOCTYPE html>
 | <html>
 |   <head>
 |   <body>
-|     <form>
-|       <hr>
-|       <label>
-|         "This is a searchable index. Enter search keywords: "
-|         <input>
-|           name="isindex"
-|       <hr>
+|     <isindex>
+|       name="foo"
 
 #data
 <!doctype html><ruby><p><rp>

@@ -809,9 +809,9 @@ namespace AngleSharp.Dom
             Style, Link, Meta, Title, NoFrames, Template, Base, BaseFont, Bgsound
         };
 
-        internal static readonly HashSet<StringOrMemory> AllHeadNoTemplate = new (WellKnownNameComparer.Instance)
+        internal static readonly HashSet<StringOrMemory> AllAfterHead = new (WellKnownNameComparer.Instance)
         {
-            Link, Meta, Script, Style, Title, Base, BaseFont, Bgsound, NoFrames
+            Link, Meta, Script, Style, Template, Title, Base, BaseFont, Bgsound, NoFrames
         };
 
         internal static readonly HashSet<StringOrMemory> AllHeadBase = new (WellKnownNameComparer.Instance)

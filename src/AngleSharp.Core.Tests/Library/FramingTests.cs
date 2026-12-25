@@ -121,6 +121,34 @@ namespace AngleSharp.Core.Tests.Library
             Assert.IsNull(inner);
         }
 
+        [TestCase("X-Frame-Options", "SAMEORIGIN", false)]
+        [TestCase("Content-Security-Policy", "frame-ancestors 'none'", false)]
+        [TestCase("Content-Security-Policy", "frame-ancestors 'self'", false)]
+        [TestCase("Content-Security-Policy", "frame-ancestors https:", false)]
+        [TestCase("Content-Security-Policy", "frame-ancestors b.test", false)]
+        [TestCase("Content-Security-Policy", "frame-ancestors *", true)]
+        [TestCase(null, null, true)]
+        public async Task AncestorWithAnOpaqueOriginStillCounts(String header, String value, Boolean isShown)
+        {
+            var context = CreateContext(_ =>
+            {
+                var headers = new Dictionary<String, String> { ["Content-Type"] = "text/html" };
+
+                if (header is not null)
+                {
+                    headers[header] = value;
+                }
+
+                return ("<!doctype html><title>framed</title>", headers);
+            });
+
+            // about:blank has an opaque origin, which matches no source but is an ancestor all the same
+            var page = await context.OpenAsync(res => res.Content("<!doctype html><iframe id=f src=\"https://b.test/f\"></iframe>").Address("about:blank"));
+            var frame = ((IHtmlInlineFrameElement)page.GetElementById("f")).ContentDocument;
+
+            Assert.AreEqual(isShown, frame is not null);
+        }
+
         [Test]
         public async Task PolicyTakesPrecedenceOverFrameOptions()
         {

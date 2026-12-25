@@ -67,7 +67,10 @@ namespace AngleSharp.Html
             // the name of the custom element it was created as is said by this when it comes back
             if (element is Element custom && CustomElementRegistry.GetIsValue(custom) is { } isValue && !element.HasAttribute("is"))
             {
-                temp.Append(" is=\"").Append(isValue).Append('"');
+                // createElement takes any is value, so it is escaped like the attribute it stands for
+                temp.Append(" is=\"");
+                WriteAttributeValue(isValue, temp);
+                temp.Append('"');
             }
 
             foreach (var attribute in element.PeekAttributes())
@@ -136,10 +139,11 @@ namespace AngleSharp.Html
             }
         }
 
-        internal static void WriteAttributeValue(IAttr attr, StringBuilder stringBuilder)
-        {
-            var value = attr.Value ?? String.Empty;
+        internal static void WriteAttributeValue(IAttr attr, StringBuilder stringBuilder) =>
+            WriteAttributeValue(attr.Value ?? String.Empty, stringBuilder);
 
+        private static void WriteAttributeValue(String value, StringBuilder stringBuilder)
+        {
             for (var i = 0; i < value.Length; i++)
             {
                 switch (value[i])
@@ -179,7 +183,7 @@ namespace AngleSharp.Html
             if (CustomElementRegistry.GetIsValue(element) is { } isValue && !element.HasAttribute("is"))
             {
                 writer.Write(" is=\"");
-                writer.Write(isValue);
+                WriteEscaped(writer, isValue, _escapeAttributeCharacters);
                 writer.Write('"');
             }
 
