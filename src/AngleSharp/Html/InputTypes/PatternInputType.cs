@@ -20,7 +20,7 @@
         {
             var result = GetErrorsFrom(current);
 
-            if (IsInvalidPattern(Input.Pattern, Input.Value ?? String.Empty))
+            if (IsPatternMismatch(Input.Value))
             {
                 result |= ValidationErrors.PatternMismatch;
             }

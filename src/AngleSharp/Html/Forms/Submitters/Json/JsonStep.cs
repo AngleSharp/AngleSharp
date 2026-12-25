@@ -76,8 +76,8 @@ namespace AngleSharp.Html.Forms.Submitters.Json
 
                     var digits = path.Substring(start, index - start);
 
-                    // An array is filled with null up to its index, so a huge index such as
-                    // items[2000000000] would build billions of entries; past a sane bound the
+                    // An array is written out with null up to its index, so a huge index such as
+                    // items[2000000000] would write billions of them; past a sane bound the
                     // index is an object key instead, as JSON form encoding allows for any key.
                     if (digits.Length <= MaxArrayIndexDigits && Int32.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var key) && key <= MaxArrayIndex)
                     {
@@ -174,16 +174,14 @@ namespace AngleSharp.Html.Forms.Submitters.Json
             {
                 if (Append)
                 {
-                    var arr = new JsonArray(1) { value };
-
-                    value = arr;
+                    value = new JsonArray { value };
                 }
 
                 SetValue(context, value);
             }
             else if (currentValue is JsonArray jsonArray)
             {
-                jsonArray.Push(value);
+                jsonArray.Add(value);
             }
             else if (currentValue is JsonObject && !file)
             {
@@ -192,7 +190,7 @@ namespace AngleSharp.Html.Forms.Submitters.Json
             }
             else
             {
-                var arr = new JsonArray(2) { currentValue, value };
+                var arr = new JsonArray { currentValue, value };
 
                 SetValue(context, arr);
             }
@@ -223,14 +221,9 @@ namespace AngleSharp.Html.Forms.Submitters.Json
             {
                 var obj = new JsonObject();
 
-                for (var i = 0; i < values.Length; i++)
+                foreach (var item in values)
                 {
-                    var item = values[i];
-
-                    if (item != null)
-                    {
-                        obj[i.ToString()] = item;
-                    }
+                    obj[item.Key.ToString()] = item.Value;
                 }
 
                 return obj;

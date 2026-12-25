@@ -316,21 +316,27 @@ namespace AngleSharp.Html.InputTypes
         }
 
         /// <summary>
-        /// Checks if the string does not follow the pattern.
+        /// Checks if the string does not follow the pattern. This always uses
+        /// the default matcher; prefer IsPatternMismatch, which respects the
+        /// configured one.
         /// </summary>
-        protected static Boolean IsInvalidPattern(String? pattern, String? value)
+        protected static Boolean IsInvalidPattern(String? pattern, String? value) =>
+            !String.IsNullOrEmpty(pattern) && !String.IsNullOrEmpty(value) && !DefaultPatternMatcher.Instance.IsMatch(pattern!, value!);
+
+        /// <summary>
+        /// Checks if the value does not follow the pattern of the input element,
+        /// using the configured pattern matcher.
+        /// </summary>
+        /// <param name="value">The value to check.</param>
+        /// <returns>True if there is a mismatch, otherwise false.</returns>
+        protected Boolean IsPatternMismatch(String? value)
         {
+            var pattern = Input.Pattern;
+
             if (!String.IsNullOrEmpty(pattern) && !String.IsNullOrEmpty(value))
             {
-                try
-                {
-                    var regex = new Regex(pattern, RegexOptions.ECMAScript | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
-                    return !regex.IsMatch(value);
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine("Error while matching the pattern: {0}.", ex);
-                }
+                var matcher = Input.Owner?.Context.GetService<IPatternMatcher>();
+                return matcher is not null && !matcher.IsMatch(pattern!, value!);
             }
 
             return false;

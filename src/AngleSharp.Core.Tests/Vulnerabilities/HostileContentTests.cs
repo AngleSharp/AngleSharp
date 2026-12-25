@@ -67,6 +67,66 @@ public class HostileContentTests
     }
 
     [Test]
+    public void HolesInTheArraysOfAJsonFormAreBounded()
+    {
+        // Every step used to add 10,000 elements to the form, and 50 KB to its text
+        var body = SubmitJson(Enumerable.Range(0, 10).Select(i => $"a{i}{Repeat("[10000]", 100)}").ToArray());
+
+        Assert.That(body.Length, Is.LessThan(600_000));
+        StringAssert.StartsWith("{\"a0\":[" + Repeat("null,", 10_000) + "[null,", body);
+        StringAssert.EndsWith("{\"10000\":{\"10000\":\"x\"" + Repeat("}", 101), body);
+    }
+
+    [TestCase("[null,null,\"x\"]", "a[2]")]
+    [TestCase("[\"x\",null,\"x\",\"x\"]", "a[2]", "a[0]", "a[]")]
+    [TestCase("[\"x\",\"x\"]", "a[]", "a[]")]
+    [TestCase("[null,[null,\"x\"],null,{\"b\":\"x\"}]", "a[3][b]", "a[1][1]")]
+    [TestCase("[null,[\"x\",\"x\"]]", "a[1]", "a[1]")]
+    [TestCase("{\"0\":\"x\",\"2\":\"x\",\"b\":\"x\"}", "a[2]", "a[0]", "a[b]")]
+    public void SparseArraysOfAJsonForm(String expected, params String[] names)
+    {
+        Assert.AreEqual("{\"a\":" + expected + "}", SubmitJson(names));
+    }
+
+    [TimeBound]
+    [Test]
+    public void NestedRepetitionsInAPattern()
+    {
+        // .NET wrote out what such a pattern starts with: more than 4^12 characters, for 100
+        AssertFast(() => CheckPattern(Repeat("(?:b", 12) + "a" + Repeat("){4}", 12), "a", true));
+    }
+
+    [TimeBound]
+    [Test]
+    public void VeryLongPattern()
+    {
+        AssertFast(() => CheckPattern(Repeat("(?!", 16_000) + "a" + Repeat(")", 16_000), "a", false));
+    }
+
+    [TimeBound]
+    [Test]
+    public void SlowPatternForManyAddresses()
+    {
+        AssertFast(() =>
+        {
+            var input = "<input type=email multiple pattern='(a+)+b'>".ToHtmlDocument().QuerySelector<IHtmlInputElement>("input");
+            input.Value = Repeat(new String('a', 60) + ",", 1_000);
+            _ = input.Validity.IsPatternMismatch;
+        });
+    }
+
+    private static void CheckPattern(String pattern, String value, Boolean mismatch)
+    {
+        var input = $"<input pattern='{pattern}'>".ToHtmlDocument().QuerySelector<IHtmlInputElement>("input");
+        input.Value = value;
+
+        for (var i = 0; i < 30; i++)
+        {
+            Assert.AreEqual(mismatch, input.Validity.IsPatternMismatch);
+        }
+    }
+
+    [Test]
     public void AdoptingDeeplyNestedTemplates()
     {
         const Int32 count = 5_000;
@@ -270,9 +330,10 @@ public class HostileContentTests
         return requests;
     }
 
-    private static String SubmitJson(String name)
+    private static String SubmitJson(params String[] names)
     {
-        var document = $"<form method=post enctype=application/json action=http://localhost><input name=\"{name}\" value=x></form>".ToHtmlDocument();
+        var inputs = String.Concat(names.Select(name => $"<input name=\"{name}\" value=x>"));
+        var document = $"<form method=post enctype=application/json action=http://localhost>{inputs}</form>".ToHtmlDocument();
         using var reader = new StreamReader(document.Forms[0].GetSubmission().Body);
         return reader.ReadToEnd();
     }

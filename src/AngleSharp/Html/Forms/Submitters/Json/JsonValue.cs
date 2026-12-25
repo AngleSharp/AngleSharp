@@ -26,10 +26,7 @@
             _value = value ? "true" : "false";
         }
 
-        public override String ToString()
-        {
-            return _value;
-        }
+        public override void WriteTo(StringBuilder sb, ref Int32 holes) => sb.Append(_value);
 
         /// <summary>
         /// Appends the given text as a JSON string (RFC 8259, 7). The CSS escapes used before

@@ -22,7 +22,7 @@ namespace AngleSharp.Html.InputTypes
             var value = Input.Value ?? String.Empty;
             var result = GetErrorsFrom(current);
 
-            if (IsInvalidPattern(Input.Pattern, value))
+            if (IsPatternMismatch(value))
             {
                 result |= ValidationErrors.PatternMismatch;
             }

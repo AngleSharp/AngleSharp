@@ -5,10 +5,13 @@ Released on Friday, December 25 2026.
 - Improved performance of parsing many `<meta>` elements (#1475)
 - Improved performance of parsing `<video>` and `<audio>` elements with many children
 - Improved performance of setting `InnerHtml` with many tables, templates or frames
+- Improved memory usage with large array indices in the names of JSON form fields
 - Updated `<select>` parsing to the customizable select rules: no select insertion modes, any content inside a select, and `<selectedcontent>` mirroring the selected option
 - Fixed the HTML parser overflowing the stack on many consecutive `<pre>` or `<listing>` tags, `</>`, or `--!` in a comment
 - Fixed table content right after a misplaced `<pre>` or `<listing>` in a table being moved out of the table
 - Fixed the `TokenizerMiddleware` not seeing the token after a `<pre>`, `<listing>` or `<textarea>` start tag
+- Fixed `pattern` attributes to ignore patterns over 4096 characters
+- Fixed `pattern` accepting a value that matches only in part
 - Fixed nested `<select>` elements with `<selectedcontent>` multiplying their content at every level
 - Fixed pages framing or importing each other loading without an end
 - Fixed `<iframe srcdoc>` loading its content twice when parsed
@@ -50,6 +53,7 @@ Released on Friday, December 25 2026.
 - Fixed the `is` value of a customized built-in element being serialized unescaped
 - Fixed `MinifyMarkupFormatter` writing kept empty attribute values unquoted
 - Fixed `plaintext` elements escaping their content when serialized
+- Added `IPatternMatcher` to replace or turn off the evaluation of `pattern` attributes
 
 # 1.11.3
 
