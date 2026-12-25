@@ -14,7 +14,7 @@ namespace AngleSharp.Html.Dom
         /// Creates a new HTML menuitem element.
         /// </summary>
         public HtmlMenuItemElement(Document owner, String? prefix = null)
-            : base(owner, TagNames.MenuItem, prefix, NodeFlags.Special | NodeFlags.SelfClosing)
+            : base(owner, TagNames.MenuItem, prefix)
         {
         }
 

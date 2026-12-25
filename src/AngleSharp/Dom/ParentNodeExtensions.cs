@@ -25,7 +25,9 @@ namespace AngleSharp.Dom
         {
             if (nodes.Length > 1)
             {
-                var node = parent.Owner!.CreateDocumentFragment();
+                // a document is its own owner here, as its Owner is null
+                var document = (parent as IDocument) ?? parent.Owner!;
+                var node = document.CreateDocumentFragment();
 
                 for (var i = 0; i < nodes.Length; i++)
                 {

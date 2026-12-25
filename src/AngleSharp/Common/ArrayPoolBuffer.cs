@@ -82,9 +82,25 @@ internal sealed class ArrayPoolBuffer(Int32 length) : IMutableCharBuffer
 
     public IMutableCharBuffer Remove(Int32 startIndex, Int32 length)
     {
-        var source = _buffer.AsSpan(_start + startIndex + length, length);
-        var destination = _buffer.AsSpan(_start + startIndex, length);
-        source.CopyTo(destination);
+        if ((UInt32)startIndex > (UInt32)_idx)
+        {
+            throw new ArgumentOutOfRangeException(nameof(startIndex));
+        }
+
+        if ((UInt32)length > (UInt32)(_idx - startIndex))
+        {
+            throw new ArgumentOutOfRangeException(nameof(length));
+        }
+
+        // only what follows the removed range moves; the tokenizer removes "</script" at the very
+        // end of the pending text, where nothing follows and the old span reached past the array
+        var tail = _idx - startIndex - length;
+
+        if (length > 0 && tail > 0)
+        {
+            _buffer.AsSpan(_start + startIndex + length, tail).CopyTo(_buffer.AsSpan(_start + startIndex));
+        }
+
         _idx -= length;
         return this;
     }

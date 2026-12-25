@@ -560,19 +560,18 @@ namespace AngleSharp.Html.Dom
         {
             get
             {
-                var value = ContentEditable.ToEnum(ContentEditableMode.Inherited);
-
-                if (value != ContentEditableMode.True)
+                // inherited from the ancestors, looked up by a loop rather than a call per level
+                for (IHtmlElement? current = this; current is not null; current = current.ParentElement as IHtmlElement)
                 {
-                    if (value == ContentEditableMode.Inherited && ParentElement is IHtmlElement parent)
-                    {
-                        return parent.IsContentEditable;
-                    }
+                    var value = current.ContentEditable.ToEnum(ContentEditableMode.Inherited);
 
-                    return false;
+                    if (value != ContentEditableMode.Inherited)
+                    {
+                        return value == ContentEditableMode.True;
+                    }
                 }
 
-                return true;
+                return false;
             }
         }
 
@@ -771,7 +770,19 @@ namespace AngleSharp.Html.Dom
             return parent as IHtmlFormElement;
         }
 
-        private String? GetDefaultLanguage() => ParentElement is IHtmlElement parent ? parent.Language : Context!.GetLanguage();
+        private String? GetDefaultLanguage()
+        {
+            // the nearest ancestor that says, found by a loop rather than a call per level
+            for (var current = ParentElement as HtmlElement; current is not null; current = current.ParentElement as HtmlElement)
+            {
+                if (current.GetOwnAttribute(AttributeNames.Lang) is { } language)
+                {
+                    return language;
+                }
+            }
+
+            return Context!.GetLanguage();
+        }
 
         private static String Combine(String? prefix, String localName) => (prefix is not null ? String.Concat(prefix, ":", localName) : localName).ToUpperInvariant();
 
