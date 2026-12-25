@@ -1,11 +1,12 @@
 # 1.11.4
 
-Released on Thursday, December 24 2026.
+Released on Friday, December 25 2026.
 
 - Improved performance of parsing many `<meta>` elements (#1475)
 - Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
 - Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed SVG and MathML elements named like `tr`, `td` or `tbody` counting as HTML table elements in scope checks and when closing cells
 - Fixed `<isindex>` being expanded into a form with a prompt and an input, which the HTML Standard dropped; it is an ordinary element
 - Fixed `<template>` after `</head>` going into the body instead of the head, and forms inside a template being blocked or closed by the form element pointer
 - Fixed `</p>` and `</br>` in SVG or MathML content missing the HTML Standard's breakout rule, which dropped them in fragments
