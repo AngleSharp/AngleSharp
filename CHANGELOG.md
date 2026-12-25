@@ -3,10 +3,16 @@
 Released on Friday, December 25 2026.
 
 - Improved performance of parsing many `<meta>` elements (#1475)
+- Improved performance of parsing `<video>` and `<audio>` elements with many children
+- Improved performance of setting `InnerHtml` with many tables, templates or frames
 - Updated `<select>` parsing to the customizable select rules: no select insertion modes, any content inside a select, and `<selectedcontent>` mirroring the selected option
 - Fixed the HTML parser overflowing the stack on many consecutive `<pre>` or `<listing>` tags, `</>`, or `--!` in a comment
 - Fixed table content right after a misplaced `<pre>` or `<listing>` in a table being moved out of the table
 - Fixed the `TokenizerMiddleware` not seeing the token after a `<pre>`, `<listing>` or `<textarea>` start tag
+- Fixed nested `<select>` elements with `<selectedcontent>` multiplying their content at every level
+- Fixed pages framing or importing each other loading without an end
+- Fixed `<iframe srcdoc>` loading its content twice when parsed
+- Fixed `AssignedNodes` with `Flatten` replacing an assigned `<slot>` that is not in a shadow tree by its children
 - Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
 - Fixed `<search>` not being parsed like the other grouping elements (closing an open `<p>`, special element)

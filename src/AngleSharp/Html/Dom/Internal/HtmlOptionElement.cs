@@ -134,7 +134,36 @@ namespace AngleSharp.Html.Dom
         {
             base.SetupElement();
             SelectionOwner?.UpdateOptions(this, true);
-            this.GetAncestor<HtmlSelectElement>()?.CloneIntoSelectedContent(this);
+            GetNearestSelect()?.CloneIntoSelectedContent(this);
+        }
+
+        /// <summary>
+        /// Gets the nearest ancestor select (HTML 4.10.10). An option in another option has none,
+        /// so what is mirrored into a selectedcontent is never cloned once per nested option.
+        /// </summary>
+        private HtmlSelectElement? GetNearestSelect()
+        {
+            var hasGroup = false;
+
+            for (var ancestor = Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                switch (ancestor)
+                {
+                    case HtmlSelectElement select:
+                        return select;
+                    case HtmlOptionElement:
+                    case HtmlSelectedContentElement:
+                    case HtmlDataListElement:
+                    case HtmlHrElement:
+                    case HtmlOptionsGroupElement when hasGroup:
+                        return null;
+                    case HtmlOptionsGroupElement:
+                        hasGroup = true;
+                        break;
+                }
+            }
+
+            return null;
         }
 
         /// <inheritdoc />

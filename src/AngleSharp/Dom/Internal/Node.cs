@@ -8,6 +8,7 @@ namespace AngleSharp.Dom
     using System.Threading;
     using Common;
     using Html.Construction;
+    using Html.Dom;
 
     /// <summary>
     /// Represents a node in the generated tree.
@@ -271,7 +272,27 @@ namespace AngleSharp.Dom
             {
                 if (!Object.ReferenceEquals(Owner, value))
                 {
-                    foreach (var descendantAndSelf in this.DescendantsAndSelf<Node>())
+                    var templates = default(Stack<HtmlTemplateElement>);
+                    Adopt(this, value, ref templates);
+
+                    // The contents of a template are a tree of their own with another owner, and
+                    // may hold further templates: any number of levels, hence no recursion.
+                    while (templates is { Count: > 0 })
+                    {
+                        var template = templates.Pop();
+                        var content = (Node)template.Content;
+                        var owner = template.Owner.TemplateContentsOwner;
+
+                        if (!Object.ReferenceEquals(content.Owner, owner))
+                        {
+                            Adopt(content, owner, ref templates);
+                        }
+                    }
+                }
+
+                static void Adopt(Node root, Document value, ref Stack<HtmlTemplateElement>? templates)
+                {
+                    foreach (var descendantAndSelf in root.DescendantsAndSelf<Node>())
                     {
                         var oldDocument = descendantAndSelf.Owner;
 
@@ -280,6 +301,11 @@ namespace AngleSharp.Dom
                         if (oldDocument is not null)
                         {
                             descendantAndSelf.NodeIsAdopted(oldDocument);
+
+                            if (descendantAndSelf is HtmlTemplateElement template)
+                            {
+                                (templates ??= new Stack<HtmlTemplateElement>()).Push(template);
+                            }
 
                             if (oldDocument.CustomElements is { } registry && descendantAndSelf is Element element && value is Document newDocument)
                             {
@@ -362,7 +388,7 @@ namespace AngleSharp.Dom
             // each call, with or without a live range to tell.
             var n = _children.Index(referenceElement);
 
-            if (n != -1 && document is not null && document.HasAttachedReferences)
+            if (n != -1 && document is not null && document.HasAttachedPositions)
             {
                 foreach (var m in document.GetAttachedReferences<IPreInsert>())
                 {
@@ -469,7 +495,7 @@ namespace AngleSharp.Dom
             var owningDocument = OwningDocument;
             var index = _children.Index(node);
 
-            if (document is not null)
+            if (document is not null && document.HasAttachedPositions)
             {
                 foreach (var m in document.GetAttachedReferences<IPreRemove>())
                 {

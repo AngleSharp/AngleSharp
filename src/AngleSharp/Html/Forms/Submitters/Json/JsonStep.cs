@@ -10,6 +10,8 @@ namespace AngleSharp.Html.Forms.Submitters.Json
     {
         private const Int32 MaxArrayIndex = 10_000;
         private const Int32 MaxArrayIndexDigits = 9;
+        // Every step nests the value once more, and writing it out recurses once per level
+        private const Int32 MaxSteps = 128;
 
         public Boolean Append { get; set; }
 
@@ -34,6 +36,11 @@ namespace AngleSharp.Html.Forms.Submitters.Json
 
             while (index < path.Length)
             {
+                if (steps.Count == MaxSteps)
+                {
+                    return FailedJsonSteps(path);
+                }
+
                 if (index + 1 >= path.Length || path[index] != Symbols.SquareBracketOpen)
                 {
                     return FailedJsonSteps(path);

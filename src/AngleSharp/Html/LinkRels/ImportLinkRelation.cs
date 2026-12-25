@@ -48,7 +48,7 @@ namespace AngleSharp.Html.LinkRels
             var processor = Processor;
             //var isCycle = location != null && CheckCycle(document!, location);
 
-            if (document != null && location != null && document.AddImportUrl(location))
+            if (document != null && location != null && FramingPolicy.CanEmbed(document) && document.AddImportUrl(location))
             {
                 var request = link.CreateRequestFor(location);
                 _async      = link.HasAttribute(AttributeNames.Async);

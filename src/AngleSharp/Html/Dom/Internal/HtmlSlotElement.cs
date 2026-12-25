@@ -32,36 +32,47 @@ namespace AngleSharp.Html.Dom
 
         public IEnumerable<INode> GetDistributedNodes()
         {
-            var host = this.GetAncestor<IShadowRoot>()?.Host;
+            var list = new List<INode>();
+            // Slots may be assigned to one another any number of levels deep
+            var pending = new Stack<INode>();
+            pending.Push(this);
 
-            if (host != null)
+            while (pending.Count > 0)
             {
-                var list = new List<INode>();
+                var node = pending.Pop();
 
-                foreach (var node in host.ChildNodes)
+                if (node is HtmlSlotElement slot)
                 {
-                    if (Object.ReferenceEquals(GetAssignedSlot(node), this))
-                    {
-                        if (node is HtmlSlotElement otherSlot)
-                        {
-                            list.AddRange(otherSlot.GetDistributedNodes());
-                        }
-                        else
-                        {
-                            list.Add(node);
-                        }
-                    }
+                    PushAssigned(slot, pending);
                 }
-
-                return list;
+                else
+                {
+                    list.Add(node);
+                }
             }
 
-            return Array.Empty<INode>();
+            return list;
         }
 
         #endregion
 
         #region Helpers
+
+        private static void PushAssigned(HtmlSlotElement slot, Stack<INode> pending)
+        {
+            var nodes = slot.GetAncestor<IShadowRoot>()?.Host.ChildNodes;
+
+            if (nodes is not null)
+            {
+                for (var i = nodes.Length - 1; i >= 0; i--)
+                {
+                    if (Object.ReferenceEquals(GetAssignedSlot(nodes[i]), slot))
+                    {
+                        pending.Push(nodes[i]);
+                    }
+                }
+            }
+        }
 
         private static IElement? GetAssignedSlot(INode node)
         {

@@ -17,6 +17,25 @@ namespace AngleSharp.Io.Processors
         private const String FrameAncestors = "frame-ancestors";
         private const String XFrameOptions = "X-Frame-Options";
 
+        // Documents load their frames and imports while they are loading themselves, one within the
+        // other, and a server can come up with a new address for every level
+        private const Int32 MaxDepth = 10;
+
+        /// <summary>
+        /// Gets if another document can be embedded in the given one, as a frame or an import.
+        /// </summary>
+        public static Boolean CanEmbed(IDocument? embedder) => GetEmbedders(embedder).Take(MaxDepth + 1).Count() <= MaxDepth;
+
+        /// <summary>
+        /// Gets if the given document or one around it is at the address, not considering the
+        /// fragment. A frame does not load such an address (HTML 4.8.5), as it had no end.
+        /// </summary>
+        public static Boolean IsEmbeddedIn(IDocument? embedder, String address)
+        {
+            var target = WithoutFragment(address);
+            return GetEmbedders(embedder).Any(document => WithoutFragment(document.DocumentUri ?? String.Empty).Is(target));
+        }
+
         public static Boolean IsAllowed(IResponse response, IDocument? embedder)
         {
             var address = response.Address;
@@ -74,6 +93,21 @@ namespace AngleSharp.Io.Processors
             }
 
             return null;
+        }
+
+        // unlike for the ancestors below, a window that has been opened by a document is not in it
+        private static IEnumerable<IDocument> GetEmbedders(IDocument? document)
+        {
+            for (var current = document; current is not null; current = current.Context is BrowsingContext { IsFrame: true } context ? context.Parent?.Active : current.ImportAncestor)
+            {
+                yield return current;
+            }
+        }
+
+        private static String WithoutFragment(String address)
+        {
+            var index = address.IndexOf('#');
+            return index < 0 ? address : address.Substring(0, index);
         }
 
         // the addresses of all the documents around the frame - one with an opaque origin (about:blank,

@@ -263,8 +263,8 @@ namespace AngleSharp.Html.Dom
 
         /// <summary>
         /// Registers the selectedcontent element a parsed select mirrors its selected option
-        /// into: the first one closed, which is the first in tree order unless the markup puts
-        /// options before it.
+        /// into: the first one closed, which is the first in tree order as nested ones are
+        /// disabled and do not get here.
         /// </summary>
         internal void RegisterSelectedContent(HtmlSelectedContentElement selectedContent)
         {

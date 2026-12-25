@@ -72,22 +72,37 @@ namespace AngleSharp.Html.Dom
 
         private static IEnumerable<INode> Flatten(IHtmlSlotElement slot)
         {
-            var assigned = GetAssigned(slot).ToList();
-            var nodes = assigned.Count > 0 ? (IEnumerable<INode>)assigned : slot.ChildNodes;
+            // Slots may be nested, or assigned to one another, any number of levels deep
+            var pending = new Stack<INode>();
+            PushShown(slot, pending);
 
-            foreach (var node in nodes)
+            while (pending.Count > 0)
             {
-                if (node is IHtmlSlotElement inner && (assigned.Count > 0 || inner.GetAncestor<IShadowRoot>() is not null))
+                var node = pending.Pop();
+
+                if (node is IHtmlSlotElement inner && inner.GetAncestor<IShadowRoot>() is not null)
                 {
-                    foreach (var flattened in Flatten(inner))
-                    {
-                        yield return flattened;
-                    }
+                    PushShown(inner, pending);
                 }
                 else
                 {
                     yield return node;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Pushes the nodes assigned to the slot, or its children if there are none, such that
+        /// the first one is on top.
+        /// </summary>
+        private static void PushShown(IHtmlSlotElement slot, Stack<INode> pending)
+        {
+            var assigned = GetAssigned(slot).ToList();
+            var nodes = assigned.Count > 0 ? (IEnumerable<INode>)assigned : slot.ChildNodes;
+
+            foreach (var node in nodes.Reverse())
+            {
+                pending.Push(node);
             }
         }
     }

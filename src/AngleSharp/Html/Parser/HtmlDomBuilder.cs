@@ -353,7 +353,6 @@ namespace AngleSharp.Html.Parser
         private void Reset()
         {
             var start = _openIndex?.IndexOfTopmost(OpenElementBoundary.InsertionMode) ?? _openElements.Count - 1;
-            var hasHead = _document.Head is not null;
 
             for (var i = start; i >= 0; i--)
             {
@@ -365,6 +364,9 @@ namespace AngleSharp.Html.Parser
                     element = _fragmentContext;
                 }
 
+                // Only an html element asks for the head. Looking for one in a fragment, which has
+                // none, takes a walk over everything parsed so far - for every table closed.
+                var hasHead = element.LocalName.Is(TagNames.Html) && _document.Head is not null;
                 var mode = element.SelectMode(last, _templateModes, hasHead);
 
                 if (mode.HasValue)

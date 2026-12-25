@@ -117,9 +117,10 @@ public class RecursiveParsingTests
     {
         // HTML 13.2.6.4.9: foster parenting is enabled for the misplaced token alone. The token
         // after it was handled within that step, so the parts of the table left the table too.
-        var document = source.ToHtmlDocument();
-
-        Assert.AreEqual(expected, document.Body.InnerHtml);
+        foreach (var input in new[] { Input.Text, Input.Stream, Input.Async })
+        {
+            Assert.AreEqual(expected, Parse(source, input).Body.InnerHtml, input.ToString());
+        }
     }
 
     [Test]
