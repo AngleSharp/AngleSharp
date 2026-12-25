@@ -5,6 +5,7 @@ namespace AngleSharp.Css.Dom
     using AngleSharp.Text;
     using System;
     using System.Buffers;
+    using System.Collections.Generic;
 
     /// <summary>
     /// Represents the :has() pseudo-class, which matches an element if its
@@ -29,6 +30,9 @@ namespace AngleSharp.Css.Dom
         private static readonly String ScopeNeedle = PseudoClassNames.Separator + PseudoClassNames.Scope;
 
         private readonly ISelector _selector;
+        // What is matched, which is the argument with each branch that is not relative to :scope
+        // made so where that matters; the argument itself is what serializes and counts
+        private readonly ISelector _matcher;
         // Built on first read, as for PseudoClassSelector
         private String? _code;
         private readonly HasReach _reach;
@@ -39,9 +43,10 @@ namespace AngleSharp.Css.Dom
 
         #region ctor
 
-        public HasSelector(ISelector selector, Priority specificity, Boolean anchored)
+        private HasSelector(ISelector selector, ISelector matcher, Priority specificity, Boolean anchored)
         {
             _selector = selector;
+            _matcher = matcher;
             Specificity = specificity;
             _maxDepth = Unbounded;
 
@@ -49,11 +54,59 @@ namespace AngleSharp.Css.Dom
             {
                 _reach = HasReach.Descendants;
             }
-            else if (!TryGetRelativeReach(selector, out _reach, out _maxDepth, out _nextSiblingOnly))
+            else if (!TryGetRelativeReach(matcher, out _reach, out _maxDepth, out _nextSiblingOnly))
             {
                 _reach = HasReach.ParentSubtree;
                 _maxDepth = Unbounded;
             }
+        }
+
+        /// <summary>
+        /// Creates the :has() of the given argument, made of the given branches.
+        /// </summary>
+        internal static HasSelector Create(ISelector selector, List<ISelector> branches, Priority specificity)
+        {
+            var anchored = false;
+
+            for (var i = 0; i < branches.Count && !anchored; i++)
+            {
+                anchored = branches[i] is ComplexSelector || ContainsScope(branches[i]);
+            }
+
+            // A compound alone is matched against the descendants as it is, the cheapest way.
+            if (!anchored)
+            {
+                return new HasSelector(selector, selector, specificity, anchored: false);
+            }
+
+            // Every other branch is relative to the anchor: "span p" means ":scope span p", whose
+            // span must not be found above the anchor, and in a list next to a sibling branch a
+            // compound must still only be found below it.
+            var matchers = new ISelector[branches.Count];
+
+            for (var i = 0; i < matchers.Length; i++)
+            {
+                matchers[i] = Anchor(branches[i]);
+            }
+
+            var matcher = matchers.Length == 1 ? matchers[0] : new ListSelector(matchers);
+            return new HasSelector(selector, matcher, specificity, anchored: true);
+        }
+
+        private static ISelector Anchor(ISelector branch)
+        {
+            if (ContainsScope(branch))
+            {
+                return branch;
+            }
+
+            return branch is ComplexSelector complex
+                ? complex.WithLeadingScope()
+                : new ComplexSelector(
+                [
+                    ComplexSelector.CombinatorSelector.Create(ScopePseudoClassSelector.Instance, CssCombinator.Descendant),
+                    ComplexSelector.CombinatorSelector.CreateLast(branch),
+                ]);
         }
 
         #endregion
@@ -246,7 +299,7 @@ namespace AngleSharp.Css.Dom
 
                 while (walker.MoveNext())
                 {
-                    if (_selector.Match(walker.Current, anchor))
+                    if (_matcher.Match(walker.Current, anchor))
                     {
                         return true;
                     }
@@ -322,7 +375,7 @@ namespace AngleSharp.Css.Dom
         private Boolean MatchFallback(IElement element)
         {
             var elements = _reach == HasReach.Descendants ? element.Children : element.ParentElement?.Children;
-            return elements is not null && _selector.MatchAny(elements, element) is not null;
+            return elements is not null && _matcher.MatchAny(elements, element) is not null;
         }
 
         #endregion

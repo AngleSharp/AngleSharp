@@ -1,3 +1,60 @@
+# 1.11.4
+
+Released on Friday, December 25 2026.
+
+- Improved performance of parsing many `<meta>` elements (#1475)
+- Improved performance of parsing `<video>` and `<audio>` elements with many children
+- Improved performance of setting `InnerHtml` with many tables, templates or frames
+- Improved memory usage with large array indices in the names of JSON form fields
+- Updated `<select>` parsing to the customizable select rules: no select insertion modes, any content inside a select, and `<selectedcontent>` mirroring the selected option
+- Fixed the HTML parser overflowing the stack on many consecutive `<pre>` or `<listing>` tags, `</>`, or `--!` in a comment
+- Fixed table content right after a misplaced `<pre>` or `<listing>` in a table being moved out of the table
+- Fixed the `TokenizerMiddleware` not seeing the token after a `<pre>`, `<listing>` or `<textarea>` start tag
+- Fixed `pattern` attributes to ignore patterns over 4096 characters
+- Fixed `pattern` accepting a value that matches only in part
+- Fixed nested `<select>` elements with `<selectedcontent>` multiplying their content at every level
+- Fixed pages framing or importing each other loading without an end
+- Fixed `<iframe srcdoc>` loading its content twice when parsed
+- Fixed `AssignedNodes` with `Flatten` replacing an assigned `<slot>` that is not in a shadow tree by its children
+- Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
+- Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `<search>` not being parsed like the other grouping elements (closing an open `<p>`, special element)
+- Fixed fragments with an SVG or MathML `title`, `style`, `script` or similarly named context being parsed as text instead of markup
+- Fixed SVG attributes `contentScriptType`, `contentStyleType`, `externalResourcesRequired` and `filterRes` still being case-adjusted, which the HTML Standard no longer does
+- Fixed `<menuitem>` being parsed as a void element; it is an ordinary element in the HTML Standard
+- Fixed text in and after a `<frameset>` keeping only its leading whitespace instead of every whitespace character
+- Fixed SVG and MathML elements named like `tr`, `td` or `tbody` counting as HTML table elements in scope checks and when closing cells
+- Fixed `<isindex>` being expanded into a form with a prompt and an input, which the HTML Standard dropped; it is an ordinary element
+- Fixed `<template>` after `</head>` going into the body instead of the head, and forms inside a template being blocked or closed by the form element pointer
+- Fixed `</p>` and `</br>` in SVG or MathML content missing the HTML Standard's breakout rule, which dropped them in fragments
+- Fixed U+0000 in SVG or MathML content being dropped instead of becoming U+FFFD
+- Fixed `PrettyMarkupFormatter` not escaping preserved text and throwing for preserved text at the root
+- Fixed the pooled tokenizer buffer moving the wrong number of characters when removing text and reading past its array
+- Fixed `MemoryCookieProvider` throwing on short `expires` values
+- Fixed `ReplaceChildren` with a `DocumentFragment` leaving its nodes in the fragment
+- Fixed the mutation record of `ReplaceChild` missing the added nodes of a fragment and the previous sibling
+- Fixed setting `OuterHtml` of an element in a `DocumentFragment`, shadow root, or template content
+- Fixed setting `InnerHtml` of a `template` appending to its content instead of replacing it
+- Fixed an attribute replaced by `SetNamedItem` still belonging to its former element
+- Fixed form submission leaving out controls associated from outside the form with the `form` attribute
+- Fixed `frame-ancestors` and `X-Frame-Options: SAMEORIGIN` letting a frame be shown in an ancestor with an opaque origin
+- Fixed `RefreshMetaHandler` ignoring its predicate and throwing on wrong input
+- Fixed redirects skipping the request filter, forwarding `Authorization` to another origin, and throwing without a `Location`
+- Fixed same-origin CORS fetches following cross-origin redirects without CORS
+- Fixed same-origin CORS resource requests ignoring credential, cookie and redirect flags
+- Fixed serializing nested `template` elements and resolving namespaces
+- Fixed edge-cases for special input fields
+- Fixed `datetime` inputs applying the timezone offset in the wrong direction
+- Fixed `:is()` and `:where()` keeping invalid branches and misreading unknown functions
+- Fixed `:has()` losing leading combinators after whitespace or a comma, and reaching above its anchor
+- Fixed `Closest` not using the element itself as `:scope`
+- Fixed repeated namespace prefixes such as `*|*|*` being accepted and long combinator chains
+- Fixed multipart and JSON form submissions not escaping names
+- Fixed the `is` value of a customized built-in element being serialized unescaped
+- Fixed `MinifyMarkupFormatter` writing kept empty attribute values unquoted
+- Fixed `plaintext` elements escaping their content when serialized
+- Added `IPatternMatcher` to replace or turn off the evaluation of `pattern` attributes
+
 # 1.11.3
 
 Released on Monday, December 21 2026.

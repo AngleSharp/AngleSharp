@@ -8,6 +8,11 @@ namespace AngleSharp.Html.Forms.Submitters.Json
 
     abstract class JsonStep
     {
+        private const Int32 MaxArrayIndex = 10_000;
+        private const Int32 MaxArrayIndexDigits = 9;
+        // Every step nests the value once more, and writing it out recurses once per level
+        private const Int32 MaxSteps = 128;
+
         public Boolean Append { get; set; }
 
         public JsonStep Next { get; set; }
@@ -31,6 +36,11 @@ namespace AngleSharp.Html.Forms.Submitters.Json
 
             while (index < path.Length)
             {
+                if (steps.Count == MaxSteps)
+                {
+                    return FailedJsonSteps(path);
+                }
+
                 if (index + 1 >= path.Length || path[index] != Symbols.SquareBracketOpen)
                 {
                     return FailedJsonSteps(path);
@@ -64,7 +74,20 @@ namespace AngleSharp.Html.Forms.Submitters.Json
                         return FailedJsonSteps(path);
                     }
 
-                    steps.Add(new ArrayStep(path.Substring(start, index - start).ToInteger(0)));
+                    var digits = path.Substring(start, index - start);
+
+                    // An array is written out with null up to its index, so a huge index such as
+                    // items[2000000000] would write billions of them; past a sane bound the
+                    // index is an object key instead, as JSON form encoding allows for any key.
+                    if (digits.Length <= MaxArrayIndexDigits && Int32.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var key) && key <= MaxArrayIndex)
+                    {
+                        steps.Add(new ArrayStep(key));
+                    }
+                    else
+                    {
+                        steps.Add(new ObjectStep(digits));
+                    }
+
                     index++;
                 }
                 else
@@ -151,16 +174,14 @@ namespace AngleSharp.Html.Forms.Submitters.Json
             {
                 if (Append)
                 {
-                    var arr = new JsonArray(1) { value };
-
-                    value = arr;
+                    value = new JsonArray { value };
                 }
 
                 SetValue(context, value);
             }
             else if (currentValue is JsonArray jsonArray)
             {
-                jsonArray.Push(value);
+                jsonArray.Add(value);
             }
             else if (currentValue is JsonObject && !file)
             {
@@ -169,7 +190,7 @@ namespace AngleSharp.Html.Forms.Submitters.Json
             }
             else
             {
-                var arr = new JsonArray(2) { currentValue, value };
+                var arr = new JsonArray { currentValue, value };
 
                 SetValue(context, arr);
             }
@@ -200,14 +221,9 @@ namespace AngleSharp.Html.Forms.Submitters.Json
             {
                 var obj = new JsonObject();
 
-                for (var i = 0; i < values.Length; i++)
+                foreach (var item in values)
                 {
-                    var item = values[i];
-
-                    if (item != null)
-                    {
-                        obj[i.ToString()] = item;
-                    }
+                    obj[item.Key.ToString()] = item.Value;
                 }
 
                 return obj;

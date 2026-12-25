@@ -16,13 +16,15 @@ namespace AngleSharp.Html.Dom
         private OptionsCollection? _options;
         private HtmlCollection<IHtmlOptionElement>? _selected;
         private HtmlOptionElement? _selectedOption;
+        private HtmlSelectedContentElement? _selectedContent;
+        private Boolean _selectedContentExplicit;
 
         #endregion
 
         #region ctor
         
         public HtmlSelectElement(Document owner, String? prefix = null)
-            : base(owner, TagNames.Select, prefix)
+            : base(owner, TagNames.Select, prefix, NodeFlags.Scoped)
         {
         }
 
@@ -257,6 +259,55 @@ namespace AngleSharp.Html.Dom
         {
             base.NodeIsRemoved(removedNode, oldPreviousSibling);
             UpdateOptions(removedNode, false);
+        }
+
+        /// <summary>
+        /// Registers the selectedcontent element a parsed select mirrors its selected option
+        /// into: the first one closed, which is the first in tree order as nested ones are
+        /// disabled and do not get here.
+        /// </summary>
+        internal void RegisterSelectedContent(HtmlSelectedContentElement selectedContent)
+        {
+            _selectedContent ??= selectedContent;
+        }
+
+        /// <summary>
+        /// Runs the "maybe clone an option into selectedcontent" steps for an option the parser
+        /// has just closed. Options close in tree order, so the option to mirror is the first
+        /// enabled one until an option with a selected attribute takes over, the last such
+        /// winning as in the selectedness setting of a single select.
+        /// </summary>
+        internal void CloneIntoSelectedContent(HtmlOptionElement option)
+        {
+            var target = _selectedContent;
+
+            if (target is null || IsMultiple)
+            {
+                return;
+            }
+
+            if (option.IsDefaultSelected)
+            {
+                _selectedContentExplicit = true;
+            }
+            else if (_selectedContentExplicit || option.IsDisabled || target.HasChildNodes)
+            {
+                return;
+            }
+
+            var children = target.ChildNodes;
+
+            for (var i = children.Length - 1; i >= 0; i--)
+            {
+                target.RemoveNode(i, (Node)children[i]);
+            }
+
+            var source = option.ChildNodes;
+
+            for (var i = 0; i < source.Length; i++)
+            {
+                target.AddNode(((Node)source[i]).Clone(Owner!, true));
+            }
         }
 
         internal override void SetupElement()

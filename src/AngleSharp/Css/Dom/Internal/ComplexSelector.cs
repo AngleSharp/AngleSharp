@@ -3,6 +3,7 @@ namespace AngleSharp.Css.Dom
     using AngleSharp.Css.Parser;
     using AngleSharp.Dom;
     using System;
+    using System.Buffers;
     using System.Collections.Generic;
     using System.Linq;
 
@@ -20,6 +21,11 @@ namespace AngleSharp.Css.Dom
         private readonly CombinatorSelector[] _combinators;
 
         private Priority? _specificity;
+
+        // Levels of a chain matched by recursion, each a small frame. Selector functions nest at
+        // most CssSelectorConstructor.MaxNestingDepth deep, and every one of them may start a chain
+        // of its own, so the worst case is the product of the two (SelectorNestingTests).
+        private const Int32 RecursionBudget = 8;
 
         #endregion
 
@@ -134,29 +140,56 @@ namespace AngleSharp.Css.Dom
 
         public CssCombinatorKind GetKind(Int32 index) => _combinators[index].Kind;
 
+        /// <summary>
+        /// Gets the same selector as a descendant of :scope, as a branch of :has() is matched.
+        /// </summary>
+        internal ComplexSelector WithLeadingScope()
+        {
+            var combinators = new CombinatorSelector[_combinators.Length + 1];
+            combinators[0] = CombinatorSelector.Create(ScopePseudoClassSelector.Instance, CssCombinator.Descendant);
+            Array.Copy(_combinators, 0, combinators, 1, _combinators.Length);
+            return new ComplexSelector(combinators);
+        }
+
         #endregion
 
         #region Helpers
 
-        private Boolean MatchCascade(Int32 pos, IElement element, IElement? scope)
+        // The compounds left of the last one are matched by a search that backtracks: each
+        // combinator offers candidates (all ancestors, all preceding siblings, ...) and the search
+        // goes left from every one that matches until the first compound matches. The first few
+        // levels recurse, which keeps each cursor on the stack; a longer chain goes on with
+        // MatchCascadeIteratively, as recursing once per compound overflowed the stack on a long
+        // enough one. Measured against 1.11.3, a loop from the first level made selectors
+        // of three compounds such as "div p a" about a quarter slower; the recursion is as fast as
+        // before.
+        private Boolean MatchCascade(Int32 pos, IElement element, IElement? scope, Int32 budget = RecursionBudget)
         {
-            var combinatorSelector = _combinators[pos];
-            var cursor = new CombinatorCursor(combinatorSelector.Kind, element);
+            if (pos == 0)
+            {
+                return MatchSingleCascade(element, scope);
+            }
+
+            if (budget == 0)
+            {
+                return MatchCascadeIteratively(pos, element, scope);
+            }
+
+            var part = _combinators[pos];
+            var cursor = new CombinatorCursor(part.Kind, element);
 
             while (cursor.MoveNext())
             {
-                var newElement = cursor.Current;
+                var candidate = cursor.Current;
 
-                // the shadow host is featureless within its shadow tree: only :host selectors match it,
-                // and nothing beyond it can be reached (except by :host-context)
-                if (cursor.IsShadowHost && (pos != 0 || !combinatorSelector.Selector.Text.StartsWith(":host", StringComparison.OrdinalIgnoreCase)))
+                if (cursor.IsShadowHost && IsHiddenShadowHost(pos, part))
                 {
                     continue;
                 }
 
-                var matched = combinatorSelector.ContainsHas
-                    ? (pos == 0 || MatchCascade(pos - 1, newElement, scope)) && combinatorSelector.Selector.Match(newElement, scope)
-                    : combinatorSelector.Selector.Match(newElement, scope) && (pos == 0 || MatchCascade(pos - 1, newElement, scope));
+                var matched = part.ContainsHas
+                    ? MatchCascade(pos - 1, candidate, scope, budget - 1) && part.Selector.Match(candidate, scope)
+                    : part.Selector.Match(candidate, scope) && MatchCascade(pos - 1, candidate, scope, budget - 1);
 
                 if (matched)
                 {
@@ -166,6 +199,104 @@ namespace AngleSharp.Css.Dom
 
             return false;
         }
+
+        // The same search with a cursor per compound in an array of its own rather than a call per
+        // compound, for what is left of a chain past the levels MatchCascade recurses
+        private Boolean MatchCascadeIteratively(Int32 start, IElement element, IElement? scope)
+        {
+            var cursors = ArrayPool<CombinatorCursor>.Shared.Rent(start + 1);
+
+            try
+            {
+                var pos = start;
+                cursors[pos] = new CombinatorCursor(_combinators[pos].Kind, element);
+
+                while (true)
+                {
+                    ref var cursor = ref cursors[pos];
+
+                    if (!cursor.MoveNext())
+                    {
+                        // nothing left here: back to the candidate of the compound to the right
+                        if (pos == start)
+                        {
+                            return false;
+                        }
+
+                        pos++;
+                        continue;
+                    }
+
+                    var part = _combinators[pos];
+                    var candidate = cursor.Current;
+
+                    if ((cursor.IsShadowHost && IsHiddenShadowHost(pos, part)) || (!part.ContainsHas && !part.Selector.Match(candidate, scope)))
+                    {
+                        continue;
+                    }
+
+                    if (pos > 0)
+                    {
+                        pos--;
+                        cursors[pos] = new CombinatorCursor(_combinators[pos].Kind, candidate);
+                        continue;
+                    }
+
+                    if (part.ContainsHas && !part.Selector.Match(candidate, scope))
+                    {
+                        continue;
+                    }
+
+                    // The whole chain matched up to here; on the way back the compounds holding a
+                    // :has(), whose check was put off until the rest matched, are checked now. One
+                    // that fails goes on with its next candidate.
+                    while (true)
+                    {
+                        if (pos == start)
+                        {
+                            return true;
+                        }
+
+                        pos++;
+                        var deferred = _combinators[pos];
+
+                        if (deferred.ContainsHas && !deferred.Selector.Match(cursors[pos].Current, scope))
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                // the cursors hold elements and node lists, which the pool must not keep alive
+                Array.Clear(cursors, 0, start + 1);
+                ArrayPool<CombinatorCursor>.Shared.Return(cursors);
+            }
+        }
+
+        // The chain of two compounds, the most common one, as a plain loop over the candidates
+        private Boolean MatchSingleCascade(IElement element, IElement? scope)
+        {
+            var part = _combinators[0];
+            var cursor = new CombinatorCursor(part.Kind, element);
+
+            while (cursor.MoveNext())
+            {
+                if (!(cursor.IsShadowHost && IsHiddenShadowHost(0, part)) && part.Selector.Match(cursor.Current, scope))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The shadow host is featureless within its shadow tree: only :host selectors match it,
+        // and nothing beyond it can be reached (except by :host-context). Callers ask the cursor
+        // first, so this is only called for a shadow host.
+        private static Boolean IsHiddenShadowHost(Int32 pos, in CombinatorSelector part) =>
+            pos != 0 || !part.Selector.Text.StartsWith(":host", StringComparison.OrdinalIgnoreCase);
 
         #endregion
 

@@ -96,15 +96,7 @@ namespace AngleSharp.Html.Dom
                     return source;
                 }
 
-                for (var i = 0; i < ChildElementCount; i++)
-                {
-                    if (Children[i] is IHtmlSourceElement childSource && !String.IsNullOrEmpty(childSource.Source) && IsPlayable(childSource.Type))
-                    {
-                        return childSource.Source;
-                    }
-                }
-
-                return source;
+                return GetChildSource() ?? source;
             }
         }
 
@@ -466,19 +458,27 @@ namespace AngleSharp.Html.Dom
             {
                 var source = this.GetOwnAttribute(AttributeNames.Src);
 
-                if (source is null)
-                {
-                    for (var i = 0; i < ChildElementCount; i++)
-                    {
-                        if (Children[i] is IHtmlSourceElement childSource && !String.IsNullOrEmpty(childSource.Source) && IsPlayable(childSource.Type))
-                        {
-                            return childSource.Source;
-                        }
-                    }
-                }
-
-                return source;
+                return source ?? GetChildSource();
             }
+        }
+
+        /// <summary>
+        /// Gets the first source of the source elements that plays. The child nodes are walked
+        /// once: counting and indexing the child elements each start over from the first node.
+        /// </summary>
+        private String? GetChildSource()
+        {
+            var children = ChildNodes;
+
+            for (var i = 0; i < children.Length; i++)
+            {
+                if (children[i] is IHtmlSourceElement source && !String.IsNullOrEmpty(source.Source) && IsPlayable(source.Type))
+                {
+                    return source.Source;
+                }
+            }
+
+            return null;
         }
 
         private Boolean IsPlayable(String? type)

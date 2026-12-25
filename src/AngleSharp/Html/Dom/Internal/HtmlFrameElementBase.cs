@@ -18,6 +18,7 @@ namespace AngleSharp.Html.Dom
         private IBrowsingContext? _context;
         private FrameRequestProcessor _request;
         private Boolean _isSetUp;
+        private Boolean _isSettingUp;
 
         #endregion
 
@@ -141,12 +142,16 @@ namespace AngleSharp.Html.Dom
 
         internal override void SetupElement()
         {
+            // The attribute observers run in here for each attribute. The frame loads once, after
+            // them: loading its srcdoc twice doubled the documents for every level of nesting.
+            _isSettingUp = true;
             base.SetupElement();
+            _isSettingUp = false;
             _isSetUp = true;
 
             _ = NestedContext;
 
-            if (this.GetOwnAttribute(AttributeNames.Src) != null)
+            if (this.GetOwnAttribute(AttributeNames.Src) != null || GetContentHtml() != null)
             {
                 UpdateSource();
             }
@@ -168,7 +173,7 @@ namespace AngleSharp.Html.Dom
         internal void UpdateSource()
         {
             // a frame outside of a document has no browsing context to navigate
-            if (!this.IsInLoadingTree())
+            if (_isSettingUp || !this.IsInLoadingTree() || !FramingPolicy.CanEmbed(Owner))
             {
                 return;
             }
@@ -176,7 +181,7 @@ namespace AngleSharp.Html.Dom
             var content = GetContentHtml();
             var source = Source;
 
-            if ((source != null && source != Owner.DocumentUri) || content != null)
+            if ((source != null && !FramingPolicy.IsEmbeddedIn(Owner, source)) || content != null)
             {
                 var url = this.HyperReference(source!);
                 this.Process(_request, url!);

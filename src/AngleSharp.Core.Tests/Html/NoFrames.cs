@@ -67,5 +67,56 @@ namespace AngleSharp.Core.Tests.Html
             var noFramesParagraphs = document.QuerySelectorAll("p");
             Assert.AreEqual(2, noFramesParagraphs.Length);
         }
+
+        [Test]
+        public void WhitespaceInFramesetIsKeptAroundText()
+        {
+            // tests2.dat #7
+            var source = "<!DOCTYPE html><frameset> te st";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <frameset>",
+                "|     \"  \"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void WhitespaceAfterFramesetIsKeptAroundText()
+        {
+            // tests2.dat #8
+            var source = "<!DOCTYPE html><frameset></frameset> te st";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <frameset>",
+                "|   \"  \"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void WhitespaceAfterAfterFramesetIsKeptAroundText()
+        {
+            // After </html> the whitespace goes through the in body rules; the other characters are ignored
+            var source = "<!DOCTYPE html><frameset></frameset></html> te st";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <frameset>",
+                "|   \"  \"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
     }
 }

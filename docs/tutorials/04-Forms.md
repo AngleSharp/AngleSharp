@@ -62,6 +62,28 @@ IBrowsingContext context = BrowsingContext.New(config);
 // ...
 ```
 
+## Validating Patterns
+
+The `pattern` attribute of an input is a regular expression that comes from the page, so it is as trustworthy as the page. It is evaluated by the `IPatternMatcher` service when the validity of the input is checked. The default one, `DefaultPatternMatcher`, uses the regular expressions of .NET and ignores patterns that are invalid, longer than 4096 characters, or take longer than 100 ms to match. As in a browser, the pattern has to match the whole value.
+
+The limit of 100 ms applies to a single input (one second to an `email` input with `multiple`), so a page with many inputs may still take a while. If you do not need patterns to be checked, turn them off:
+
+```cs
+IConfiguration config = Configuration.Default.Without<IPatternMatcher>();
+```
+
+You can also use another regular expression engine:
+
+```cs
+class MyPatternMatcher : IPatternMatcher
+{
+    // true if the pattern matches the whole value, or if it cannot be evaluated
+    public Boolean IsMatch(String pattern, String value) => /* ... */;
+}
+
+IConfiguration config = Configuration.Default.WithOnly<IPatternMatcher>(new MyPatternMatcher());
+```
+
 ## AJAX / JavaScript Powered Forms
 
 AngleSharp itself does not provide a JavaScript parser or engine. Some libraries exist or try to solve this problem, however, at the moment no library is mature or powerful enough to cope with JavaScript powered forms in general.

@@ -52,6 +52,7 @@ namespace AngleSharp
                 Instance<IElementFactory<Document, SvgElement>>(new SvgElementFactory()),
                 Instance<IEventFactory>(new DefaultEventFactory()),
                 Instance<IInputTypeFactory>(new DefaultInputTypeFactory()),
+                Instance<IPatternMatcher>(DefaultPatternMatcher.Instance),
                 Instance<IAttributeSelectorFactory>(new DefaultAttributeSelectorFactory()),
                 Instance<IPseudoElementSelectorFactory>(new DefaultPseudoElementSelectorFactory()),
                 Instance<IPseudoClassSelectorFactory>(new DefaultPseudoClassSelectorFactory()),

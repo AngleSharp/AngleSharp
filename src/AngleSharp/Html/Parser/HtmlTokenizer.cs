@@ -182,6 +182,17 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
+        /// Gets or sets if a NULL character in the data state or in a CDATA section is kept for
+        /// the tree builder, whose rules for foreign content replace it. Elsewhere the tree
+        /// builder would ignore it, so it is dropped right away.
+        /// </summary>
+        internal Boolean IsKeepingNull
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
         /// Gets or sets if attribute names should be taken as is.
         /// </summary>
         public Boolean IsPreservingAttributeNames
@@ -283,7 +294,29 @@ namespace AngleSharp.Html.Parser
         /// <param name="c">The next input character.</param>
         private ref StructHtmlToken Data(Char c)
         {
-            return ref c == Symbols.LessThan ? ref TagOpen(GetNext()) : ref DataText(c);
+            while (c == Symbols.LessThan)
+            {
+                c = GetNext();
+
+                if (c != Symbols.Solidus)
+                {
+                    return ref TagOpen(c);
+                }
+
+                c = GetNext();
+
+                if (c != Symbols.GreaterThan)
+                {
+                    return ref TagEnd(c);
+                }
+
+                // A </> yields no token and leads back to the data state. That has to be a loop:
+                // any number of them may follow each other.
+                RaiseErrorOccurred(HtmlParseError.TagClosedWrong);
+                c = GetNext();
+            }
+
+            return ref DataText(c);
         }
 
         private ref StructHtmlToken DataText(Char c)
@@ -307,6 +340,12 @@ namespace AngleSharp.Html.Parser
 
                     case Symbols.Null:
                         RaiseErrorOccurred(HtmlParseError.Null);
+
+                        if (IsKeepingNull)
+                        {
+                            Append(c);
+                        }
+
                         break;
 
                     default:
@@ -600,7 +639,15 @@ namespace AngleSharp.Html.Parser
                 }
                 else
                 {
-                    Append(c);
+                    if (c != Symbols.Null || IsKeepingNull)
+                    {
+                        Append(c);
+                    }
+                    else
+                    {
+                        RaiseErrorOccurred(HtmlParseError.Null);
+                    }
+
                     c = GetNext();
                 }
             }
@@ -790,16 +837,12 @@ namespace AngleSharp.Html.Parser
         #region Tags
 
         /// <summary>
-        /// See 8.2.4.8 Tag open state
+        /// See 8.2.4.8 Tag open state, except for the solidus that Data handles
         /// </summary>
         /// <param name="c">The next input character.</param>
         private ref StructHtmlToken TagOpen(Char c)
         {
-            if (c == Symbols.Solidus)
-            {
-                return ref TagEnd(GetNext());
-            }
-            else if (c.IsLowercaseAscii())
+            if (c.IsLowercaseAscii())
             {
                 Append(c);
                 return ref TagName(ref NewTagOpen());
@@ -832,7 +875,7 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// See 8.2.4.9 End tag open state
+        /// See 8.2.4.9 End tag open state, except for the greater-than sign that Data handles
         /// </summary>
         /// <param name="c">The next input character.</param>
         private ref StructHtmlToken TagEnd(Char c)
@@ -846,12 +889,6 @@ namespace AngleSharp.Html.Parser
             {
                 Append(Char.ToLowerInvariant(c));
                 return ref TagName(ref NewTagClose());
-            }
-            else if (c == Symbols.GreaterThan)
-            {
-                State = HtmlParseMode.PCData;
-                RaiseErrorOccurred(HtmlParseError.TagClosedWrong);
-                return ref Data(GetNext());
             }
             else if (c == Symbols.EndOfFile)
             {
@@ -1195,7 +1232,24 @@ namespace AngleSharp.Html.Parser
                         return false;
                     case Symbols.ExclamationMark:
                         RaiseErrorOccurred(HtmlParseError.CommentEndedWithEM);
-                        return CommentBangEnd(GetNext(), ref token);
+                        c = GetNext();
+
+                        if (c != Symbols.Minus)
+                        {
+                            return CommentBangEnd(c);
+                        }
+
+                        // A --!- leads to the comment end dash state, and one more dash back to
+                        // this one. That has to be a loop: any number of --! may follow each other.
+                        Append(Symbols.Minus, Symbols.Minus, Symbols.ExclamationMark);
+                        c = GetNext();
+
+                        if (c != Symbols.Minus)
+                        {
+                            return CommentDashEnd(c, ref token);
+                        }
+
+                        break;
                     case Symbols.Minus:
                         RaiseErrorOccurred(HtmlParseError.CommentEndedWithDash);
                         Append(Symbols.Minus);
@@ -1216,17 +1270,13 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// See 8.2.4.51 Comment end bang state
+        /// See 8.2.4.51 Comment end bang state, except for the dash that CommentEnd handles
         /// </summary>
         /// <param name="c">The next input character.</param>
-        /// <param name="token"></param>
-        private Boolean CommentBangEnd(Char c, ref StructHtmlToken token)
+        private Boolean CommentBangEnd(Char c)
         {
             switch (c)
             {
-                case Symbols.Minus:
-                    Append(Symbols.Minus, Symbols.Minus, Symbols.ExclamationMark);
-                    return CommentDashEnd(GetNext(), ref token);
                 case Symbols.GreaterThan:
                     State = HtmlParseMode.PCData;
                     break;

@@ -4,75 +4,77 @@ namespace AngleSharp.Html.Forms.Submitters.Json
     using System;
     using System.Collections;
     using System.Collections.Generic;
-    using System.Linq;
+    using System.Globalization;
+    using System.Text;
 
-    sealed class JsonArray : JsonElement, IEnumerable<JsonElement?>
+    /// <summary>
+    /// A sparse array: only the elements that were set take up memory, in the order of their index.
+    /// </summary>
+    sealed class JsonArray : JsonElement, IEnumerable<KeyValuePair<Int32, JsonElement>>
     {
-        private readonly List<JsonElement?> _elements;
+        private readonly SortedDictionary<Int32, JsonElement> _elements = [];
 
-        public Int32 Length => _elements.Count;
+        public Int32 Length { get; private set; }
 
-        public JsonArray()
-        {
-            _elements = []; 
-        }
-
-        public JsonArray(Int32 capacity)
-        {
-            _elements = new List<JsonElement?>(capacity);
-        }
-
-        public void Push(JsonElement element)
-        {
-            _elements.Add(element);
-        }
-
-        public void Add(JsonElement element)
-        {
-            _elements.Add(element);
-        }
+        public void Add(JsonElement element) => this[Length] = element;
 
         public JsonElement? this[Int32 key]
         {
-            get => _elements.ElementAtOrDefault(key);
+            get => _elements.TryGetValue(key, out var element) ? element : null;
             set
             {
-                for (var i = _elements.Count; i <= key; i++)
-                {
-                    _elements.Add(null!);
-                }
-
-                _elements[key] = value;
+                _elements[key] = value!;
+                Length = Math.Max(Length, key + 1);
             }
         }
 
-        public override String ToString()
+        public override void WriteTo(StringBuilder sb, ref Int32 holes)
         {
-            var sb = StringBuilderPool.Obtain().Append(Symbols.SquareBracketOpen);
-            var needsComma = false;
+            var missing = Length - _elements.Count;
+
+            // Too many holes: name the elements by their index instead, like for an index that
+            // is too large for an array
+            var asObject = missing > holes;
+
+            if (!asObject)
+            {
+                holes -= missing;
+            }
+
+            sb.Append(asObject ? Symbols.CurlyBracketOpen : Symbols.SquareBracketOpen);
+            var next = 0;
 
             foreach (var element in _elements)
             {
-                if (needsComma)
+                if (next > 0)
                 {
                     sb.Append(Symbols.Comma);
                 }
 
-                sb.Append(element?.ToString() ?? "null");
-                needsComma = true;
+                if (asObject)
+                {
+                    JsonValue.AppendString(sb, element.Key.ToString(CultureInfo.InvariantCulture));
+                    sb.Append(Symbols.Colon);
+                    next = 1;
+                }
+                else
+                {
+                    for (; next < element.Key; next++)
+                    {
+                        sb.Append("null,");
+                    }
+
+                    next++;
+                }
+
+                element.Value.WriteTo(sb, ref holes);
             }
 
-            return sb.Append(Symbols.SquareBracketClose).ToPool();
+            sb.Append(asObject ? Symbols.CurlyBracketClose : Symbols.SquareBracketClose);
         }
 
-        public IEnumerator<JsonElement> GetEnumerator()
-        {
-            return _elements.GetEnumerator();
-        }
+        public IEnumerator<KeyValuePair<Int32, JsonElement>> GetEnumerator() => _elements.GetEnumerator();
 
-        IEnumerator IEnumerable.GetEnumerator()
-        {
-            return GetEnumerator();
-        }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

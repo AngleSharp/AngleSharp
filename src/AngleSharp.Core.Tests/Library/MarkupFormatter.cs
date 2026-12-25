@@ -125,5 +125,16 @@ div.WordSection1 { page: WordSection1 }</style>
             var h = dom.Body.ToHtml();
             Assert.AreEqual("<body><noscript>&lt;</noscript></body>", h);
         }
+    
+        [Test]
+        public void PlaintextContentIsSerializedLiterally()
+        {
+            // https://html.spec.whatwg.org/multipage/parsing.html#serialising-html-fragments
+            var document = "<plaintext>a < b && c".ToHtmlDocument();
+            var plaintext = document.QuerySelector("plaintext");
+
+            Assert.AreEqual("<plaintext>a < b && c</plaintext>", plaintext.OuterHtml);
+            Assert.AreEqual("<plaintext>a < b && c</plaintext>", plaintext.ToHtml(new PrettyMarkupFormatter()).Trim());
+        }
     }
 }

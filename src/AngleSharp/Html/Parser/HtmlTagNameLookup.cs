@@ -443,7 +443,15 @@ namespace AngleSharp.Html.Parser
                         case 'a':
                             return CharsAreEqual(builder, TagNames.Iframe) ? TagNames.Iframe : null;
                         case 'r':
-                            return CharsAreEqual(builder, TagNames.Source) ? TagNames.Source : null;
+                            switch (builder[1])
+                            {
+                                case 'o':
+                                    return CharsAreEqual(builder, TagNames.Source) ? TagNames.Source : null;
+                                case 'e':
+                                    return CharsAreEqual(builder, TagNames.Search) ? TagNames.Search : null;
+                                default:
+                                    return null;
+                            }
                         case 't':
                             switch (builder[0])
                             {

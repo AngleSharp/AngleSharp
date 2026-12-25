@@ -37,15 +37,17 @@ namespace AngleSharp.Io
                 Address = request.Target,
                 Content = Stream.Null,
                 Method = HttpMethod.Get,
-                Headers = new Dictionary<String, String>
+                Headers = new Dictionary<String, String>(StringComparer.OrdinalIgnoreCase)
                 {
                     [HeaderNames.Referer] = request.Source?.Owner?.DocumentUri ?? String.Empty,
                 },
+                // an anonymous CORS request carries no cookies, and a redirect the caller wants to
+                // check itself (as the same-origin fetch does) is handed back rather than followed
+                IsCookieOmitted = request.IsCredentialOmitted || request.IsCookieBlocked,
+                IsManualRedirect = request.IsManualRedirectDesired,
             };
 
-            var cookie = GetCookie(request.Target);
-
-            if (cookie != null)
+            if (!data.IsCookieOmitted && GetCookie(request.Target) is { } cookie)
             {
                 data.Headers[HeaderNames.Cookie] = cookie;
             }

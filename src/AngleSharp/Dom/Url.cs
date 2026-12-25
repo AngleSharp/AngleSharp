@@ -173,7 +173,9 @@ namespace AngleSharp.Dom
                 {
                     var url = new Url(_schemeData);
 
-                    if (!url.IsInvalid)
+                    // Only the URL right in the blob URL counts (URL 4.7). Another blob URL in
+                    // there has an opaque origin, and any number of them may be nested.
+                    if (!url.IsInvalid && !url._scheme.Is(ProtocolNames.Blob))
                     {
                         return url.Origin;
                     }

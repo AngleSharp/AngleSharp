@@ -29,6 +29,9 @@ namespace AngleSharp.Dom
         #region Fields
 
         private readonly List<WeakReference> _attachedReferences;
+        // The ranges and iterators among them, which every insertion and removal has to adjust. A
+        // page may attach a browsing context for each of its frames, so those are kept apart.
+        private List<WeakReference>? _attachedPositions;
         private readonly Queue<HtmlScriptElement> _loadingScripts;
         private readonly MutationHost _mutations;
         private readonly IBrowsingContext _context;
@@ -1606,7 +1609,14 @@ namespace AngleSharp.Dom
         internal IEnumerable<T> GetAttachedReferences<T>()
             where T : class
         {
-            foreach (var entry in _attachedReferences)
+            var references = typeof(T) == typeof(Range) || typeof(T) == typeof(IPreInsert) || typeof(T) == typeof(IPreRemove) ? _attachedPositions : _attachedReferences;
+
+            if (references is null)
+            {
+                yield break;
+            }
+
+            foreach (var entry in references)
             {
                 if (entry.IsAlive && entry.Target is T entryTarget)
                 {
@@ -1619,13 +1629,17 @@ namespace AngleSharp.Dom
         /// Attaches another reference to this document.
         /// </summary>
         /// <param name="value">The value to attach.</param>
-        internal void AttachReference(Object value) => _attachedReferences.Add(new WeakReference(value));
+        internal void AttachReference(Object value)
+        {
+            var references = value is IPreInsert or IPreRemove ? _attachedPositions ??= [] : _attachedReferences;
+            references.Add(new WeakReference(value));
+        }
 
         /// <summary>
-        /// Gets if any reference was ever attached, so a mutation can skip asking for them (an
+        /// Gets if any range or iterator was ever attached, so a mutation can skip asking for them (an
         /// iterator allocation) in the usual document that has none.
         /// </summary>
-        internal Boolean HasAttachedReferences => _attachedReferences.Count != 0;
+        internal Boolean HasAttachedPositions => _attachedPositions is not null;
 
         /// <summary>
         /// Sets the focus to the provided element, transitioning cleanly away from whichever

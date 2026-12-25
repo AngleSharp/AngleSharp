@@ -122,6 +122,120 @@ public class DeepNestingTests
     }
 
     [Test]
+    public void SerializationOfDeeplyNestedTemplates()
+    {
+        // each template sits in the contents of the one before it, which is a tree of its own
+        var document = new HtmlParser().ParseDocument(String.Empty);
+        var outermost = (IHtmlTemplateElement)document.CreateElement("template");
+        var current = outermost;
+
+        for (var i = 1; i < Depth; i++)
+        {
+            var next = (IHtmlTemplateElement)document.CreateElement("template");
+            current.Content.AppendChild(document.CreateTextNode("x"));
+            current.Content.AppendChild(next);
+            current = next;
+        }
+
+        current.Content.AppendChild(document.CreateTextNode("y"));
+        var expected = String.Concat(Enumerable.Repeat("<template>x", Depth - 1)) + "<template>y" + String.Concat(Enumerable.Repeat("</template>", Depth));
+
+        var html = RunWithSmallStack(() => outermost.OuterHtml);
+        // another instance than the shared one takes the general path rather than the fast one
+        var custom = RunWithSmallStack(() => outermost.ToHtml(new AngleSharp.Html.HtmlMarkupFormatter()));
+
+        Assert.AreEqual(expected, html);
+        Assert.AreEqual(expected, custom);
+    }
+
+    [Test]
+    public void NamespaceLookupOnDeeplyNestedElements()
+    {
+        var document = ParseNested();
+        document.Body.SetAttribute(NamespaceNames.XmlNsUri, "xmlns:foo", "urn:foo");
+        var innermost = document.QuerySelector("i");
+
+        var ns = RunWithSmallStack(() => innermost.LookupNamespaceUri("foo"));
+        var prefix = RunWithSmallStack(() => innermost.LookupPrefix("urn:foo"));
+        var missing = RunWithSmallStack(() => innermost.LookupNamespaceUri("bar"));
+
+        Assert.AreEqual("urn:foo", ns);
+        Assert.AreEqual("foo", prefix);
+        Assert.IsNull(missing);
+    }
+
+    [Test]
+    public void InheritedStateOfDeeplyNestedElements()
+    {
+        var document = ParseNested();
+        document.Body.SetAttribute("contenteditable", "true");
+        document.Body.SetAttribute("lang", "de");
+        var innermost = (IHtmlElement)document.QuerySelector("i");
+
+        var editable = RunWithSmallStack(() => innermost.IsContentEditable);
+        var language = RunWithSmallStack(() => innermost.Language);
+
+        Assert.IsTrue(editable);
+        Assert.AreEqual("de", language);
+
+        document.QuerySelector("span").SetAttribute("contenteditable", "false");
+        document.QuerySelector("span").SetAttribute("lang", "fr");
+        Assert.IsFalse(RunWithSmallStack(() => innermost.IsContentEditable));
+        Assert.AreEqual("fr", RunWithSmallStack(() => innermost.Language));
+    }
+
+    [Test]
+    public void InsertingDeeplyNestedCustomElements()
+    {
+        var host = new CountingCustomElementHost();
+        var context = BrowsingContext.New(Configuration.Default.With<ICustomElementHost>(_ => host));
+        var document = context.OpenAsync(m => m.Content(String.Empty)).Result;
+        document.DefaultView.CustomElements().Define("my-el", "ctor");
+        var root = document.CreateElement("span");
+        var current = root;
+
+        for (var i = 1; i < Depth; i++)
+        {
+            var next = document.CreateElement("span");
+            current.AppendChild(next);
+            current = next;
+        }
+
+        current.AppendChild(document.CreateElement("my-el"));
+
+        RunWithSmallStack(() => document.Body.AppendChild(root));
+        RunWithSmallStack(() => document.Body.RemoveChild(root));
+
+        Assert.AreEqual(1, host.Constructed);
+    }
+
+    [Test]
+    public void TemplateCycleOverTwoLevelsIsRejected()
+    {
+        var document = new HtmlParser().ParseDocument(String.Empty);
+        var first = (IHtmlTemplateElement)document.CreateElement("template");
+        var second = (IHtmlTemplateElement)document.CreateElement("template");
+        first.Content.AppendChild(second);
+
+        var error = Assert.Throws<DomException>(() => second.Content.AppendChild(first));
+
+        Assert.AreEqual((Int32)DomError.HierarchyRequest, error.Code);
+    }
+
+    [Test]
+    public void ShadowCycleOverTwoLevelsIsRejected()
+    {
+        var document = new HtmlParser().ParseDocument(String.Empty);
+        var outer = document.CreateElement("div");
+        var inner = document.CreateElement("div");
+        outer.AttachShadow().AppendChild(inner);
+        var shadow = inner.AttachShadow();
+
+        Assert.Throws<DomException>(() => shadow.AppendChild(outer));
+        Assert.Throws<DomException>(() => inner.ShadowRoot.AppendChild(inner));
+    }
+
+    [Test]
     public void ImportOfDeeplyNestedElements()
     {
         // Lifted, so importing itself has to survive a depth the parser would otherwise cap
@@ -362,5 +476,23 @@ public class DeepNestingTests
         thread.Join();
         error?.Throw();
         return result!;
+    }
+}
+
+file sealed class CountingCustomElementHost : ICustomElementHost
+{
+    public Int32 Constructed { get; private set; }
+
+    public CustomElementDescription Describe(IDocument document, Object constructor) =>
+        new(Array.Empty<String>(), new Dictionary<String, Object>());
+
+    public Boolean Construct(IElement element, CustomElementDefinition definition)
+    {
+        Constructed++;
+        return true;
+    }
+
+    public void Invoke(IDocument document, IElement element, Object callback, params Object[] arguments)
+    {
     }
 }
