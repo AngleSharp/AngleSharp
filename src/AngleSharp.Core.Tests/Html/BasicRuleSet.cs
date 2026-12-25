@@ -1056,47 +1056,22 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void FosterParentingActiveInSelectElement()
         {
-            var doc = (@"<select><b><option><select><option></b></select>X").ToHtmlDocument();
+            // tests1.dat #30 (web-platform-tests)
+            var source = "<select><b><option><select><option></b></select>X";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <b>",
+                "|         <option>",
+                "|     <b>",
+                "|       <option>",
+                "|     \"X\"",
+            };
 
-            var dochtml0 = doc.ChildNodes[0];
-            Assert.AreEqual(2, dochtml0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0).Attributes.Length);
-            Assert.AreEqual("html", dochtml0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0.NodeType);
-
-            var dochtml0head0 = dochtml0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml0head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml0head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0head0.NodeType);
-
-            var dochtml0body1 = dochtml0.ChildNodes[1];
-            Assert.AreEqual(2, dochtml0body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml0body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1.NodeType);
-
-            var dochtml0body1select0 = dochtml0body1.ChildNodes[0];
-            Assert.AreEqual(1, dochtml0body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1select0).Attributes.Length);
-            Assert.AreEqual("select", dochtml0body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1select0.NodeType);
-
-            var dochtml0body1select0option0 = dochtml0body1select0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml0body1select0option0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1select0option0).Attributes.Length);
-            Assert.AreEqual("option", dochtml0body1select0option0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1select0option0.NodeType);
-
-            var dochtml0body1option1 = dochtml0body1.ChildNodes[1];
-            Assert.AreEqual(1, dochtml0body1option1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1option1).Attributes.Length);
-            Assert.AreEqual("option", dochtml0body1option1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1option1.NodeType);
-
-            var dochtml0body1option1Text0 = dochtml0body1option1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml0body1option1Text0.NodeType);
-            Assert.AreEqual("X", dochtml0body1option1Text0.TextContent);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
@@ -4781,43 +4756,21 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void BoldFormattingElementInSelectContainer()
         {
-            var doc = (@"<select><b><option><select><option></b></select>").ToHtmlDocument();
+            // tests1.dat #100 (web-platform-tests)
+            var source = "<select><b><option><select><option></b></select>";
+            var expected = new[]
+            {
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <b>",
+                "|         <option>",
+                "|     <b>",
+                "|       <option>",
+            };
 
-            var dochtml0 = doc.ChildNodes[0];
-            Assert.AreEqual(2, dochtml0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0).Attributes.Length);
-            Assert.AreEqual("html", dochtml0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0.NodeType);
-
-            var dochtml0head0 = dochtml0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml0head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml0head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0head0.NodeType);
-
-            var dochtml0body1 = dochtml0.ChildNodes[1];
-            Assert.AreEqual(2, dochtml0body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml0body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1.NodeType);
-
-            var dochtml0body1select0 = dochtml0body1.ChildNodes[0];
-            Assert.AreEqual(1, dochtml0body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1select0).Attributes.Length);
-            Assert.AreEqual("select", dochtml0body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1select0.NodeType);
-
-            var dochtml0body1select0option0 = dochtml0body1select0.ChildNodes[0];
-            Assert.AreEqual(0, dochtml0body1select0option0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1select0option0).Attributes.Length);
-            Assert.AreEqual("option", dochtml0body1select0option0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1select0option0.NodeType);
-
-            var dochtml0body1option1 = dochtml0body1.ChildNodes[1];
-            Assert.AreEqual(0, dochtml0body1option1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml0body1option1).Attributes.Length);
-            Assert.AreEqual("option", dochtml0body1option1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml0body1option1.NodeType);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]

@@ -30,7 +30,8 @@ namespace AngleSharp.Html.Forms.Submitters.Json
                     sb.Append(Symbols.Comma);
                 }
 
-                sb.Append(Symbols.DoubleQuote).Append(property.Key).Append(Symbols.DoubleQuote);
+                // the key is the name of a form field, which may hold anything a value can
+                JsonValue.AppendString(sb, property.Key);
                 sb.Append(Symbols.Colon).Append(property.Value!.ToString());
                 needsComma = true;
             }

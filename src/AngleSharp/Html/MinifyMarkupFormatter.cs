@@ -188,7 +188,8 @@ namespace AngleSharp.Html
                 if (value != null)
                 {
                     temp.Append(Symbols.Equality);
-                    var needQuotes = ShouldKeepAttributeQuotes || value.Any(MustBeQuotedAttributeValue);
+                    // an empty unquoted value would take the next attribute as its value on reparse
+                    var needQuotes = ShouldKeepAttributeQuotes || value.Length == 0 || value.Any(MustBeQuotedAttributeValue);
 
                     if (needQuotes)
                     {

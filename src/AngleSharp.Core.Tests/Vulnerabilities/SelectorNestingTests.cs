@@ -146,6 +146,102 @@ public class SelectorNestingTests
         Assert.IsNull(Parse("..foo"));
     }
 
+    [Test]
+    public void TooDeepBranchOfAForgivingListIsNotJustDropped()
+    {
+        AssertSyntaxError(":is(p, " + Nest(":is(", Depth) + ")");
+        AssertSyntaxError(":where(" + Nest(":not(", Depth) + ", p)");
+        AssertSyntaxError(":has(" + Nest(":is(", Depth) + ", p)");
+    }
+
+    [TestCase("*|*|*")]
+    [TestCase("a|b|c")]
+    [TestCase("|a|b")]
+    [TestCase("p.c|a")]
+    [TestCase("*|*|p")]
+    public void RepeatedNamespacePrefixIsInvalid(String selector)
+    {
+        AssertSyntaxError(selector);
+    }
+
+    [Test]
+    public void LongRepetitionOfNamespacePrefixesIsInvalid()
+    {
+        AssertSyntaxError(String.Concat(Enumerable.Repeat("*|", Depth)) + "*");
+    }
+
+    [TestCase("*|p", 1)]
+    [TestCase("*|*", 2)]
+    [TestCase("div *|p", 1)]
+    [TestCase("div > *|p, *|div", 2)]
+    public void SingleNamespacePrefixIsValid(String selector, Int32 count)
+    {
+        var document = new HtmlParser().ParseDocument("<div><p>x</p></div>");
+        var body = document.Body;
+
+        Assert.AreEqual(count, RunWithSmallStack(() => body.QuerySelectorAll(selector).Length));
+    }
+
+    [Test]
+    public void LongChainOfChildCombinatorsMatches()
+    {
+        const Int32 depth = 3000;
+        var source = "<body>" + String.Concat(Enumerable.Repeat("<span>", depth)) + "<i>x</i>";
+        var document = new HtmlParser(new HtmlParserOptions { MaximumDepth = depth + 100 }).ParseDocument(source);
+        var chain = "body > " + String.Join(" > ", Enumerable.Repeat("span", depth)) + " > i";
+        var tooLong = "body > " + String.Join(" > ", Enumerable.Repeat("span", depth + 1)) + " > i";
+        var descendants = String.Join(" ", Enumerable.Repeat("span", depth)) + " i";
+
+        Assert.IsNotNull(RunWithSmallStack(() => document.QuerySelector(chain)));
+        Assert.IsNull(RunWithSmallStack(() => document.QuerySelector(tooLong)));
+        Assert.IsNotNull(RunWithSmallStack(() => document.QuerySelector(descendants)));
+    }
+
+    [Test]
+    public void LongChainOfAdjacentSiblingCombinatorsMatches()
+    {
+        // only adjacent siblings: a chain of ~ that cannot match backtracks through every choice
+        const Int32 count = 1500;
+        var document = new HtmlParser().ParseDocument("<body>" + String.Concat(Enumerable.Repeat("<p></p>", count)));
+        var adjacent = String.Join(" + ", Enumerable.Repeat("p", count));
+
+        Assert.AreEqual(1, RunWithSmallStack(() => document.QuerySelectorAll(adjacent).Length));
+    }
+
+    [Test]
+    public void LongChainsInEveryLevelOfNestedFunctionsMatch()
+    {
+        // The worst case for the stack: every function as deep as allowed sits in the first
+        // compound of a chain that recurses as many levels as the matcher does before it loops
+        const Int32 chain = 40;
+        var selector = "*";
+
+        for (var i = 0; i < Limit; i++)
+        {
+            selector = ":is(" + selector + String.Concat(Enumerable.Repeat(" *", chain)) + ")";
+        }
+
+        var depth = Limit * (chain + 1) + 10;
+        var source = "<body>" + String.Concat(Enumerable.Repeat("<b>", depth));
+        var document = new HtmlParser(new HtmlParserOptions { MaximumDepth = depth + 10 }).ParseDocument(source);
+
+        // only the innermost element: one with too few ancestors backtracks through every choice
+        var innermost = document.QuerySelectorAll("b").Last();
+
+        Assert.IsTrue(RunWithSmallStack(() => innermost.Matches(selector)));
+    }
+
+    [Test]
+    public void DeferredHasIsCheckedOnTheWayBack()
+    {
+        var document = new HtmlParser().ParseDocument("<div id=a><section><b></b><p id=t></p></section></div><div id=b><i></i><section><p id=u></p></section></div>");
+
+        // the nearest div of #u has no b, so the search has to go on to the next candidate
+        Assert.AreEqual("t", document.QuerySelector("div:has(b) section > p")?.Id);
+        Assert.AreEqual("u", document.QuerySelector("div:has(i) > section > p")?.Id);
+        Assert.AreEqual(2, document.QuerySelectorAll("div:has(section) section p").Length);
+    }
+
     private static String Nest(String function, Int32 depth, String innermost = "p") =>
         String.Concat(Enumerable.Repeat(function, depth)) + innermost + new String(')', depth);
 

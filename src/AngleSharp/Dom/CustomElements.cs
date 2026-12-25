@@ -453,7 +453,7 @@ namespace AngleSharp.Dom
         {
             if (IsConnected(node))
             {
-                foreach (var element in GetElements(node).ToArray())
+                foreach (var element in GetElements(node))
                 {
                     Schedule(element, () =>
                     {
@@ -474,7 +474,7 @@ namespace AngleSharp.Dom
 
         internal void NodeRemoved(Node node)
         {
-            foreach (var element in GetElements(node).ToArray())
+            foreach (var element in GetElements(node))
             {
                 if (GetState(element) == CustomElementState.Custom)
                 {
@@ -538,7 +538,7 @@ namespace AngleSharp.Dom
 
         private void UpgradeTree(Node root)
         {
-            foreach (var element in GetElements(root).ToArray())
+            foreach (var element in GetElements(root))
             {
                 if (GetState(element) == CustomElementState.Undefined)
                 {
@@ -659,28 +659,39 @@ namespace AngleSharp.Dom
         }
 
         // the node and what is below it in tree order, including what is in shadow trees
-        private static IEnumerable<Element> GetElements(Node root)
+        // the elements of a tree in tree order, each followed by those of its shadow tree, walked
+        // with a stack of its own rather than a call (and a nested iterator) per level of the tree
+        private static List<Element> GetElements(Node root)
         {
-            if (root is Element element)
-            {
-                yield return element;
+            var elements = new List<Element>();
+            var pending = new Stack<Node>();
+            pending.Push(root);
 
-                if (element.ShadowRoot is Node shadow)
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                var children = node.ChildNodes;
+
+                for (var i = children.Length - 1; i >= 0; i--)
                 {
-                    foreach (var inner in GetElements(shadow))
+                    if (children[i] is Node child)
                     {
-                        yield return inner;
+                        pending.Push(child);
+                    }
+                }
+
+                if (node is Element element)
+                {
+                    elements.Add(element);
+
+                    if (element.ShadowRoot is Node shadow)
+                    {
+                        pending.Push(shadow);
                     }
                 }
             }
 
-            foreach (var child in root.ChildNodes.OfType<Node>().ToArray())
-            {
-                foreach (var inner in GetElements(child))
-                {
-                    yield return inner;
-                }
-            }
+            return elements;
         }
 
         internal static Boolean IsConnected(INode node)

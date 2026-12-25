@@ -976,6 +976,91 @@ namespace AngleSharp.Core.Tests.Library
             Assert.AreEqual("{\"name\":\"Bender\",\"hind\":\"Bitable\",\"shiny\":true}", Utf8StreamToString(request.Content));
         }
 
+        [TestCase("a\"b", "{\"a\\\"b\":\"x\"}")]
+        [TestCase("a\",\"evil\":\"1", "{\"a\\\",\\\"evil\\\":\\\"1\":\"x\"}")]
+        [TestCase("back\\slash", "{\"back\\\\slash\":\"x\"}")]
+        public async Task AsJsonEscapesTheKeys(String name, String expected)
+        {
+            var request = default(Request);
+            var document = await LoadWithMockAsync("<form enctype='application/json' method='post'><input value='x'></form>", "http://localhost/", r => request = r);
+            var form = (HtmlFormElement)document.Forms[0];
+            ((IHtmlInputElement)form.Elements[0]).Name = name;
+
+            await form.SubmitAsync();
+
+            Assert.AreEqual(expected, Utf8StreamToString(request.Content));
+        }
+
+        [Test]
+        public async Task AsJsonEscapesTheValuesAsJson()
+        {
+            var request = default(Request);
+            var document = await LoadWithMockAsync("<form enctype='application/json' method='post'><input name='v'></form>", "http://localhost/", r => request = r);
+            var form = (HtmlFormElement)document.Forms[0];
+            ((IHtmlInputElement)form.Elements[0]).Value = "{a}\u0001\t\u0000";
+
+            await form.SubmitAsync();
+
+            Assert.AreEqual("{\"v\":\"{a}\\u0001\\t\\u0000\"}", Utf8StreamToString(request.Content));
+        }
+
+        [TestCase("arr[2000000000]", "{\"arr\":{\"2000000000\":\"x\"}}")]
+        [TestCase("arr[99999999999999999999]", "{\"arr\":{\"99999999999999999999\":\"x\"}}")]
+        [TestCase("arr[10001]", "{\"arr\":{\"10001\":\"x\"}}")]
+        [TestCase("arr[2]", "{\"arr\":[null,null,\"x\"]}")]
+        public async Task AsJsonBoundsSparseArrayIndices(String name, String expected)
+        {
+            var request = default(Request);
+            var document = await LoadWithMockAsync($"<form enctype='application/json' method='post'><input name='{name}' value='x'></form>", "http://localhost/", r => request = r);
+            var form = (HtmlFormElement)document.Forms[0];
+
+            await form.SubmitAsync();
+
+            Assert.AreEqual(expected, Utf8StreamToString(request.Content));
+        }
+
+        [Test]
+        public async Task AsMultipartEscapesNamesAndFileNames()
+        {
+            var request = default(Request);
+            var document = await LoadWithMockAsync("<form enctype='multipart/form-data' method='post'><input value='x'><input type=file></form>", "http://localhost/", r => request = r);
+            var form = (HtmlFormElement)document.Forms[0];
+            var text = (IHtmlInputElement)form.Elements[0];
+            var file = (IHtmlInputElement)form.Elements[1];
+            text.Name = "a\"\r\nX-Evil: 1";
+            file.Name = "f\"";
+            file.Files.Add(new TypedFile(new FileEntry("e\"\r\nvil.txt", new MemoryStream(Encoding.UTF8.GetBytes("data"))), "text/plain\r\nX-Evil: 2"));
+
+            await form.SubmitAsync();
+            var body = Utf8StreamToString(request.Content);
+
+            StringAssert.Contains("Content-Disposition: form-data; name=\"a%22%0D%0AX-Evil: 1\"\r\n", body);
+            StringAssert.Contains("Content-Disposition: form-data; name=\"f%22\"; filename=\"e%22%0D%0Avil.txt\"\r\n", body);
+            StringAssert.Contains("Content-Type: text/plainX-Evil: 2\r\n", body);
+            StringAssert.DoesNotContain("\r\nX-Evil", body);
+        }
+
+        private sealed class TypedFile(FileEntry inner, String type) : AngleSharp.Io.Dom.IFile
+        {
+            public Stream Body => inner.Body;
+
+            public Boolean IsClosed => inner.IsClosed;
+
+            public DateTime LastModified => inner.LastModified;
+
+            public Int32 Length => inner.Length;
+
+            public String Name => inner.Name;
+
+            public String Type => type;
+
+            public void Close() => inner.Close();
+
+            public void Dispose() => inner.Dispose();
+
+            public AngleSharp.Io.Dom.IBlob Slice(Int32 start = 0, Int32 end = Int32.MaxValue, String contentType = null) => inner.Slice(start, end, contentType);
+        }
+
         [Test]
         public async Task AsJsonExample2MultipleValues()
         {

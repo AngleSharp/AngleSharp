@@ -16,4 +16,14 @@ sealed class HtmlSelectedContentElement : HtmlElement
     }
 
     #endregion
+
+    #region Methods
+
+    internal override void SetupElement()
+    {
+        base.SetupElement();
+        this.GetAncestor<HtmlSelectElement>()?.RegisterSelectedContent(this);
+    }
+
+    #endregion
 }

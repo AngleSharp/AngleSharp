@@ -14,7 +14,7 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void SvgCheckAttributesCaseNormalUnchanged()
         {
-            var doc = (@"<!DOCTYPE html><body><svg attributeName='' attributeType='' baseFrequency='' baseProfile='' calcMode='' clipPathUnits='' contentScriptType='' contentStyleType='' diffuseConstant='' edgeMode='' externalResourcesRequired='' filterRes='' filterUnits='' glyphRef='' gradientTransform='' gradientUnits='' kernelMatrix='' kernelUnitLength='' keyPoints='' keySplines='' keyTimes='' lengthAdjust='' limitingConeAngle='' markerHeight='' markerUnits='' markerWidth='' maskContentUnits='' maskUnits='' numOctaves='' pathLength='' patternContentUnits='' patternTransform='' patternUnits='' pointsAtX='' pointsAtY='' pointsAtZ='' preserveAlpha='' preserveAspectRatio='' primitiveUnits='' refX='' refY='' repeatCount='' repeatDur='' requiredExtensions='' requiredFeatures='' specularConstant='' specularExponent='' spreadMethod='' startOffset='' stdDeviation='' stitchTiles='' surfaceScale='' systemLanguage='' tableValues='' targetX='' targetY='' textLength='' viewBox='' viewTarget='' xChannelSelector='' yChannelSelector='' zoomAndPan=''></svg>").ToHtmlDocument();
+            var doc = (@"<!DOCTYPE html><body><svg attributeName='' attributeType='' baseFrequency='' baseProfile='' calcMode='' clipPathUnits='' diffuseConstant='' edgeMode='' filterUnits='' glyphRef='' gradientTransform='' gradientUnits='' kernelMatrix='' kernelUnitLength='' keyPoints='' keySplines='' keyTimes='' lengthAdjust='' limitingConeAngle='' markerHeight='' markerUnits='' markerWidth='' maskContentUnits='' maskUnits='' numOctaves='' pathLength='' patternContentUnits='' patternTransform='' patternUnits='' pointsAtX='' pointsAtY='' pointsAtZ='' preserveAlpha='' preserveAspectRatio='' primitiveUnits='' refX='' refY='' repeatCount='' repeatDur='' requiredExtensions='' requiredFeatures='' specularConstant='' specularExponent='' spreadMethod='' startOffset='' stdDeviation='' stitchTiles='' surfaceScale='' systemLanguage='' tableValues='' targetX='' targetY='' textLength='' viewBox='' viewTarget='' xChannelSelector='' yChannelSelector='' zoomAndPan=''></svg>").ToHtmlDocument();
 
             var docType0 = doc.ChildNodes[0] as DocumentType;
             Assert.IsNotNull(docType0);
@@ -41,7 +41,7 @@ namespace AngleSharp.Core.Tests.Html
 
             var dochtml1body1svg0 = dochtml1body1.ChildNodes[0] as Element;
             Assert.AreEqual(0, dochtml1body1svg0.ChildNodes.Length);
-            Assert.AreEqual(62, dochtml1body1svg0.Attributes.Length);
+            Assert.AreEqual(58, dochtml1body1svg0.Attributes.Length);
             Assert.AreEqual("svg", dochtml1body1svg0.GetTagName());
             Assert.AreEqual(NodeType.Element, dochtml1body1svg0.NodeType);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("attributeName"));
@@ -62,24 +62,12 @@ namespace AngleSharp.Core.Tests.Html
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits"));
             Assert.AreEqual("clipPathUnits", dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType"));
-            Assert.AreEqual("contentScriptType", dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType"));
-            Assert.AreEqual("contentStyleType", dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant"));
             Assert.AreEqual("diffuseConstant", dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("edgeMode"));
             Assert.AreEqual("edgeMode", dochtml1body1svg0.Attributes.GetNamedItem("edgeMode").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("edgeMode").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired"));
-            Assert.AreEqual("externalResourcesRequired", dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterRes"));
-            Assert.AreEqual("filterRes", dochtml1body1svg0.Attributes.GetNamedItem("filterRes").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterRes").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterUnits"));
             Assert.AreEqual("filterUnits", dochtml1body1svg0.Attributes.GetNamedItem("filterUnits").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterUnits").Value);
@@ -235,7 +223,7 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void SvgCheckAttributesCaseUppercaseModified()
         {
-            var doc = (@"<!DOCTYPE html><BODY><SVG ATTRIBUTENAME='' ATTRIBUTETYPE='' BASEFREQUENCY='' BASEPROFILE='' CALCMODE='' CLIPPATHUNITS='' CONTENTSCRIPTTYPE='' CONTENTSTYLETYPE='' DIFFUSECONSTANT='' EDGEMODE='' EXTERNALRESOURCESREQUIRED='' FILTERRES='' FILTERUNITS='' GLYPHREF='' GRADIENTTRANSFORM='' GRADIENTUNITS='' KERNELMATRIX='' KERNELUNITLENGTH='' KEYPOINTS='' KEYSPLINES='' KEYTIMES='' LENGTHADJUST='' LIMITINGCONEANGLE='' MARKERHEIGHT='' MARKERUNITS='' MARKERWIDTH='' MASKCONTENTUNITS='' MASKUNITS='' NUMOCTAVES='' PATHLENGTH='' PATTERNCONTENTUNITS='' PATTERNTRANSFORM='' PATTERNUNITS='' POINTSATX='' POINTSATY='' POINTSATZ='' PRESERVEALPHA='' PRESERVEASPECTRATIO='' PRIMITIVEUNITS='' REFX='' REFY='' REPEATCOUNT='' REPEATDUR='' REQUIREDEXTENSIONS='' REQUIREDFEATURES='' SPECULARCONSTANT='' SPECULAREXPONENT='' SPREADMETHOD='' STARTOFFSET='' STDDEVIATION='' STITCHTILES='' SURFACESCALE='' SYSTEMLANGUAGE='' TABLEVALUES='' TARGETX='' TARGETY='' TEXTLENGTH='' VIEWBOX='' VIEWTARGET='' XCHANNELSELECTOR='' YCHANNELSELECTOR='' ZOOMANDPAN=''></SVG>").ToHtmlDocument();
+            var doc = (@"<!DOCTYPE html><BODY><SVG ATTRIBUTENAME='' ATTRIBUTETYPE='' BASEFREQUENCY='' BASEPROFILE='' CALCMODE='' CLIPPATHUNITS='' DIFFUSECONSTANT='' EDGEMODE='' FILTERUNITS='' GLYPHREF='' GRADIENTTRANSFORM='' GRADIENTUNITS='' KERNELMATRIX='' KERNELUNITLENGTH='' KEYPOINTS='' KEYSPLINES='' KEYTIMES='' LENGTHADJUST='' LIMITINGCONEANGLE='' MARKERHEIGHT='' MARKERUNITS='' MARKERWIDTH='' MASKCONTENTUNITS='' MASKUNITS='' NUMOCTAVES='' PATHLENGTH='' PATTERNCONTENTUNITS='' PATTERNTRANSFORM='' PATTERNUNITS='' POINTSATX='' POINTSATY='' POINTSATZ='' PRESERVEALPHA='' PRESERVEASPECTRATIO='' PRIMITIVEUNITS='' REFX='' REFY='' REPEATCOUNT='' REPEATDUR='' REQUIREDEXTENSIONS='' REQUIREDFEATURES='' SPECULARCONSTANT='' SPECULAREXPONENT='' SPREADMETHOD='' STARTOFFSET='' STDDEVIATION='' STITCHTILES='' SURFACESCALE='' SYSTEMLANGUAGE='' TABLEVALUES='' TARGETX='' TARGETY='' TEXTLENGTH='' VIEWBOX='' VIEWTARGET='' XCHANNELSELECTOR='' YCHANNELSELECTOR='' ZOOMANDPAN=''></SVG>").ToHtmlDocument();
 
             var docType0 = doc.ChildNodes[0] as DocumentType;
             Assert.IsNotNull(docType0);
@@ -262,7 +250,7 @@ namespace AngleSharp.Core.Tests.Html
 
             var dochtml1body1svg0 = dochtml1body1.ChildNodes[0] as Element;
             Assert.AreEqual(0, dochtml1body1svg0.ChildNodes.Length);
-            Assert.AreEqual(62, dochtml1body1svg0.Attributes.Length);
+            Assert.AreEqual(58, dochtml1body1svg0.Attributes.Length);
             Assert.AreEqual("svg", dochtml1body1svg0.GetTagName());
             Assert.AreEqual(NodeType.Element, dochtml1body1svg0.NodeType);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("attributeName"));
@@ -283,24 +271,12 @@ namespace AngleSharp.Core.Tests.Html
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits"));
             Assert.AreEqual("clipPathUnits", dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType"));
-            Assert.AreEqual("contentScriptType", dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType"));
-            Assert.AreEqual("contentStyleType", dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant"));
             Assert.AreEqual("diffuseConstant", dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("edgeMode"));
             Assert.AreEqual("edgeMode", dochtml1body1svg0.Attributes.GetNamedItem("edgeMode").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("edgeMode").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired"));
-            Assert.AreEqual("externalResourcesRequired", dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterRes"));
-            Assert.AreEqual("filterRes", dochtml1body1svg0.Attributes.GetNamedItem("filterRes").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterRes").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterUnits"));
             Assert.AreEqual("filterUnits", dochtml1body1svg0.Attributes.GetNamedItem("filterUnits").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterUnits").Value);
@@ -456,7 +432,7 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void SvgCheckAttributesCaseLowercaseModified()
         {
-            var doc = (@"<!DOCTYPE html><body><svg attributename='' attributetype='' basefrequency='' baseprofile='' calcmode='' clippathunits='' contentscripttype='' contentstyletype='' diffuseconstant='' edgemode='' externalresourcesrequired='' filterres='' filterunits='' glyphref='' gradienttransform='' gradientunits='' kernelmatrix='' kernelunitlength='' keypoints='' keysplines='' keytimes='' lengthadjust='' limitingconeangle='' markerheight='' markerunits='' markerwidth='' maskcontentunits='' maskunits='' numoctaves='' pathlength='' patterncontentunits='' patterntransform='' patternunits='' pointsatx='' pointsaty='' pointsatz='' preservealpha='' preserveaspectratio='' primitiveunits='' refx='' refy='' repeatcount='' repeatdur='' requiredextensions='' requiredfeatures='' specularconstant='' specularexponent='' spreadmethod='' startoffset='' stddeviation='' stitchtiles='' surfacescale='' systemlanguage='' tablevalues='' targetx='' targety='' textlength='' viewbox='' viewtarget='' xchannelselector='' ychannelselector='' zoomandpan=''></svg>").ToHtmlDocument();
+            var doc = (@"<!DOCTYPE html><body><svg attributename='' attributetype='' basefrequency='' baseprofile='' calcmode='' clippathunits='' diffuseconstant='' edgemode='' filterres='' filterunits='' glyphref='' gradienttransform='' gradientunits='' kernelmatrix='' kernelunitlength='' keypoints='' keysplines='' keytimes='' lengthadjust='' limitingconeangle='' markerheight='' markerunits='' markerwidth='' maskcontentunits='' maskunits='' numoctaves='' pathlength='' patterncontentunits='' patterntransform='' patternunits='' pointsatx='' pointsaty='' pointsatz='' preservealpha='' preserveaspectratio='' primitiveunits='' refx='' refy='' repeatcount='' repeatdur='' requiredextensions='' requiredfeatures='' specularconstant='' specularexponent='' spreadmethod='' startoffset='' stddeviation='' stitchtiles='' surfacescale='' systemlanguage='' tablevalues='' targetx='' targety='' textlength='' viewbox='' viewtarget='' xchannelselector='' ychannelselector='' zoomandpan=''></svg>").ToHtmlDocument();
 
             var docType0 = doc.ChildNodes[0] as DocumentType;
             Assert.IsNotNull(docType0);
@@ -483,7 +459,7 @@ namespace AngleSharp.Core.Tests.Html
 
             var dochtml1body1svg0 = dochtml1body1.ChildNodes[0] as Element;
             Assert.AreEqual(0, dochtml1body1svg0.ChildNodes.Length);
-            Assert.AreEqual(62, dochtml1body1svg0.Attributes.Length);
+            Assert.AreEqual(59, dochtml1body1svg0.Attributes.Length);
             Assert.AreEqual("svg", dochtml1body1svg0.GetTagName());
             Assert.AreEqual(NodeType.Element, dochtml1body1svg0.NodeType);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("attributeName"));
@@ -504,24 +480,15 @@ namespace AngleSharp.Core.Tests.Html
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits"));
             Assert.AreEqual("clipPathUnits", dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("clipPathUnits").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType"));
-            Assert.AreEqual("contentScriptType", dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("contentScriptType").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType"));
-            Assert.AreEqual("contentStyleType", dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("contentStyleType").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant"));
             Assert.AreEqual("diffuseConstant", dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("diffuseConstant").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("edgeMode"));
             Assert.AreEqual("edgeMode", dochtml1body1svg0.Attributes.GetNamedItem("edgeMode").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("edgeMode").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired"));
-            Assert.AreEqual("externalResourcesRequired", dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("externalResourcesRequired").Value);
-            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterRes"));
-            Assert.AreEqual("filterRes", dochtml1body1svg0.Attributes.GetNamedItem("filterRes").Name);
-            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterRes").Value);
+            Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterres"));
+            Assert.AreEqual("filterres", dochtml1body1svg0.Attributes.GetNamedItem("filterres").Name);
+            Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterres").Value);
             Assert.IsNotNull(dochtml1body1svg0.Attributes.GetNamedItem("filterUnits"));
             Assert.AreEqual("filterUnits", dochtml1body1svg0.Attributes.GetNamedItem("filterUnits").Name);
             Assert.AreEqual("", dochtml1body1svg0.Attributes.GetNamedItem("filterUnits").Value);
@@ -1581,36 +1548,19 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void SvgSingleElementInSelect()
         {
-            var doc = (@"<!DOCTYPE html><body><select><svg></svg></select>").ToHtmlDocument();
+            // tests10.dat #4 (web-platform-tests)
+            var source = "<!DOCTYPE html><body><select><svg></svg></select>";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <svg svg>",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1.Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1] as Element;
-            Assert.AreEqual(1, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1select0 = dochtml1body1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml1body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1select0.NodeType);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
@@ -2457,129 +2407,58 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void SvgElementWithGroupInSelectMisclosed()
         {
-            var doc = (@"<!DOCTYPE html><body><table><tr><td><select><svg><g>foo</g><g>bar</g><p>baz</table><p>quux").ToHtmlDocument();
+            // tests10.dat #17 (web-platform-tests)
+            var source = "<!DOCTYPE html><body><table><tr><td><select><svg><g>foo</g><g>bar</g><p>baz</table><p>quux";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <table>",
+                "|       <tbody>",
+                "|         <tr>",
+                "|           <td>",
+                "|             <select>",
+                "|               <svg svg>",
+                "|                 <svg g>",
+                "|                   \"foo\"",
+                "|                 <svg g>",
+                "|                   \"bar\"",
+                "|               <p>",
+                "|                 \"baz\"",
+                "|     <p>",
+                "|       \"quux\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1.Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1table0 = dochtml1body1.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0.Attributes.Length);
-            Assert.AreEqual("table", dochtml1body1table0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0.NodeType);
-
-            var dochtml1body1table0tbody0 = dochtml1body1table0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0.Attributes.Length);
-            Assert.AreEqual("tbody", dochtml1body1table0tbody0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0.NodeType);
-
-            var dochtml1body1table0tbody0tr0 = dochtml1body1table0tbody0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0tr0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0tr0.Attributes.Length);
-            Assert.AreEqual("tr", dochtml1body1table0tbody0tr0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0tr0.NodeType);
-
-            var dochtml1body1table0tbody0tr0td0 = dochtml1body1table0tbody0tr0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0tr0td0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0tr0td0.Attributes.Length);
-            Assert.AreEqual("td", dochtml1body1table0tbody0tr0td0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0tr0td0.NodeType);
-
-            var dochtml1body1table0tbody0tr0td0select0 = dochtml1body1table0tbody0tr0td0.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1table0tbody0tr0td0select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table0tbody0tr0td0select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml1body1table0tbody0tr0td0select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table0tbody0tr0td0select0.NodeType);
-
-            var dochtml1body1table0tbody0tr0td0select0Text0 = dochtml1body1table0tbody0tr0td0select0.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1table0tbody0tr0td0select0Text0.NodeType);
-            Assert.AreEqual("foobarbaz", dochtml1body1table0tbody0tr0td0select0Text0.TextContent);
-
-            var dochtml1body1p1 = dochtml1body1.ChildNodes[1] as Element;
-            Assert.AreEqual(1, dochtml1body1p1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1p1.Attributes.Length);
-            Assert.AreEqual("p", dochtml1body1p1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1p1.NodeType);
-
-            var dochtml1body1p1Text0 = dochtml1body1p1.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1p1Text0.NodeType);
-            Assert.AreEqual("quux", dochtml1body1p1Text0.TextContent);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
         public void SvgElementWithGroupInSelectAndTableMisclosed()
         {
-            var doc = (@"<!DOCTYPE html><body><table><select><svg><g>foo</g><g>bar</g><p>baz</table><p>quux").ToHtmlDocument();
+            // tests10.dat #18 (web-platform-tests)
+            var source = "<!DOCTYPE html><body><table><select><svg><g>foo</g><g>bar</g><p>baz</table><p>quux";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <select>",
+                "|       <svg svg>",
+                "|         <svg g>",
+                "|           \"foo\"",
+                "|         <svg g>",
+                "|           \"bar\"",
+                "|       <p>",
+                "|         \"baz\"",
+                "|     <table>",
+                "|     <p>",
+                "|       \"quux\"",
+            };
 
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1] as Element;
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1.Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0] as Element;
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1head0.Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1] as Element;
-            Assert.AreEqual(3, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1.Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1select0 = dochtml1body1.ChildNodes[0] as Element;
-            Assert.AreEqual(1, dochtml1body1select0.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1select0.Attributes.Length);
-            Assert.AreEqual("select", dochtml1body1select0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1select0.NodeType);
-
-            var dochtml1body1select0Text0 = dochtml1body1select0.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1select0Text0.NodeType);
-            Assert.AreEqual("foobarbaz", dochtml1body1select0Text0.TextContent);
-
-            var dochtml1body1table1 = dochtml1body1.ChildNodes[1] as Element;
-            Assert.AreEqual(0, dochtml1body1table1.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1table1.Attributes.Length);
-            Assert.AreEqual("table", dochtml1body1table1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1table1.NodeType);
-
-            var dochtml1body1p2 = dochtml1body1.ChildNodes[2] as Element;
-            Assert.AreEqual(1, dochtml1body1p2.ChildNodes.Length);
-            Assert.AreEqual(0, dochtml1body1p2.Attributes.Length);
-            Assert.AreEqual("p", dochtml1body1p2.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1p2.NodeType);
-
-            var dochtml1body1p2Text0 = dochtml1body1p2.ChildNodes[0];
-            Assert.AreEqual(NodeType.Text, dochtml1body1p2Text0.NodeType);
-            Assert.AreEqual("quux", dochtml1body1p2Text0.TextContent);
+            TreeDump.AssertDocument(source, expected);
         }
 
         [Test]
@@ -3872,6 +3751,69 @@ namespace AngleSharp.Core.Tests.Html
             Assert.AreEqual(0, dochtml0body1math0mi1.Attributes.Length);
             Assert.AreEqual("mi", dochtml0body1math0mi1.GetTagName());
             Assert.AreEqual(NodeType.Element, dochtml0body1math0mi1.NodeType);
+        }
+
+        [Test]
+        public void ObsoleteSvgAttributesAreNotAdjusted()
+        {
+            // tests11.dat #5
+            var source = "<!DOCTYPE html><body><svg contentScriptType='' contentStyleType='' externalResourcesRequired='' filterRes=''></svg>";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       contentscripttype=\"\"",
+                "|       contentstyletype=\"\"",
+                "|       externalresourcesrequired=\"\"",
+                "|       filterres=\"\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void ObsoleteUppercaseSvgAttributesAreNotAdjusted()
+        {
+            // tests11.dat #6
+            var source = "<!DOCTYPE html><body><svg CONTENTSCRIPTTYPE='' CONTENTSTYLETYPE='' EXTERNALRESOURCESREQUIRED='' FILTERRES=''></svg>";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       contentscripttype=\"\"",
+                "|       contentstyletype=\"\"",
+                "|       externalresourcesrequired=\"\"",
+                "|       filterres=\"\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
+        }
+
+        [Test]
+        public void ObsoleteLowercaseSvgAttributesAreNotAdjusted()
+        {
+            // tests11.dat #7
+            var source = "<!DOCTYPE html><body><svg contentscripttype='' contentstyletype='' externalresourcesrequired='' filterres=''></svg>";
+            var expected = new[]
+            {
+                "| <!DOCTYPE html>",
+                "| <html>",
+                "|   <head>",
+                "|   <body>",
+                "|     <svg svg>",
+                "|       contentscripttype=\"\"",
+                "|       contentstyletype=\"\"",
+                "|       externalresourcesrequired=\"\"",
+                "|       filterres=\"\"",
+            };
+
+            TreeDump.AssertDocument(source, expected);
         }
     }
 }

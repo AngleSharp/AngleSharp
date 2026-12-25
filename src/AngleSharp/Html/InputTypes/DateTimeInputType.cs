@@ -111,7 +111,7 @@ namespace AngleSharp.Html.InputTypes
                 if (PositionIsValidForDateTime(value, position))
                 {
                     var yearString = value.Substring(0, position);
-                    var year = Int32.Parse(yearString, CultureInfo.InvariantCulture);
+                    var year = ToInteger(yearString);
                     var monthString = value.Substring(position + 1, 2);
                     var month = Int32.Parse(monthString, CultureInfo.InvariantCulture);
                     var dayString = value.Substring(position + 4, 2);
@@ -147,19 +147,25 @@ namespace AngleSharp.Html.InputTypes
                                     var minutesString = value.Substring(position + 4, 2);
                                     var minutes = Int32.Parse(minutesString, CultureInfo.InvariantCulture);
                                     var offset = new TimeSpan(hours, minutes, 0);
+                                    var sign = value[position];
 
-                                    if (value[position] == '+')
-                                    {
-                                        dt = dt.Add(offset);
-                                    }
-                                    else if (value[position] == '-')
-                                    {
-                                        dt = dt.Subtract(offset);
-                                    }
-                                    else
+                                    // an offset is at most 23:59, and applying it to a date at either
+                                    // end of the calendar must not leave the range of a DateTime
+                                    if (!IsLegalHour(hours) || !IsLegalMinute(minutes) || (sign != '+' && sign != '-'))
                                     {
                                         return null;
                                     }
+
+                                    // the offset is how far the local time is ahead of UTC, so UTC
+                                    // is the local time less a positive offset
+                                    var ticks = sign == '+' ? dt.Ticks - offset.Ticks : dt.Ticks + offset.Ticks;
+
+                                    if (ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks)
+                                    {
+                                        return null;
+                                    }
+
+                                    dt = new DateTime(ticks, DateTimeKind.Utc);
                                 }
                                 else
                                 {

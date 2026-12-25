@@ -176,6 +176,23 @@ namespace AngleSharp.Html.Parser
         public Boolean IsFragmentCase => _fragmentContext is not null;
 
         /// <summary>
+        /// Gets if a fragment is parsed for a select, in which a select or input start tag is
+        /// ignored rather than closing the select.
+        /// </summary>
+        private Boolean IsSelectFragment =>
+            _fragmentContext is not null &&
+            (_fragmentContext.Flags & NodeFlags.HtmlMember) != NodeFlags.None &&
+            _fragmentContext.LocalName.Is(TagNames.Select);
+
+        /// <summary>
+        /// Gets if a template is open, for the form steps that ask whether a template element
+        /// is on the stack. The template insertion modes are a stack of their own, which in a
+        /// document has an entry exactly while a template is open; it also has one for a
+        /// fragment with a template context, where the open elements are just the root.
+        /// </summary>
+        private Boolean IsTemplateOpen => _templateModes.Count != 0;
+
+        /// <summary>
         /// Gets or sets if parsing a fragment on this thread creates declarative shadow roots.
         /// </summary>
         [ThreadStatic]
@@ -329,6 +346,7 @@ namespace AngleSharp.Html.Parser
         private void Reset()
         {
             var start = _openIndex?.IndexOfTopmost(OpenElementBoundary.InsertionMode) ?? _openElements.Count - 1;
+            var hasHead = _document.Head is not null;
 
             for (var i = start; i >= 0; i--)
             {
@@ -340,7 +358,7 @@ namespace AngleSharp.Html.Parser
                     element = _fragmentContext;
                 }
 
-                var mode = element.SelectMode(last, _templateModes);
+                var mode = element.SelectMode(last, _templateModes, hasHead);
 
                 if (mode.HasValue)
                 {
@@ -415,7 +433,7 @@ namespace AngleSharp.Html.Parser
 
             Reset();
 
-            _tokenizer.IsAcceptingCharacterData = !AdjustedCurrentNode!.Flags.HasFlag(NodeFlags.HtmlMember);
+            UpdateForeignState(AdjustedCurrentNode);
 
             IConstructableNode? contextNode = formSearchStart ?? context;
 
@@ -546,14 +564,6 @@ namespace AngleSharp.Html.Parser
 
                 case HtmlTreeMode.InCell:
                     InCell(ref token);
-                    return;
-
-                case HtmlTreeMode.InSelect:
-                    InSelect(ref token);
-                    return;
-
-                case HtmlTreeMode.InSelectInTable:
-                    InSelectInTable(ref token);
                     return;
 
                 case HtmlTreeMode.InTemplate:
@@ -1072,7 +1082,7 @@ namespace AngleSharp.Html.Parser
                         AddElement(frameSetElement, ref token);
                         _currentMode = HtmlTreeMode.InFrameset;
                     }
-                    else if (TagNames.AllHeadNoTemplate.Contains(tagName))
+                    else if (TagNames.AllAfterHead.Contains(tagName))
                     {
                         RaiseErrorOccurred(HtmlParseError.TagMustBeInHead, ref token);
                         var head = _document.Head;
@@ -1104,6 +1114,11 @@ namespace AngleSharp.Html.Parser
                     if (token.Name.IsOneOf(TagNames.Html, TagNames.Body, TagNames.Br))
                     {
                         break;
+                    }
+                    else if (token.Name.Is(TagNames.Template))
+                    {
+                        InHead(ref token);
+                        return;
                     }
 
                     RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
@@ -1200,6 +1215,18 @@ namespace AngleSharp.Html.Parser
             }
             else if (tagName.Is(TagNames.Input))
             {
+                if (IsSelectFragment)
+                {
+                    RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref tag);
+                    return;
+                }
+
+                if (IsInScope(TagNames.Select))
+                {
+                    RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref tag);
+                    CloseSelect();
+                }
+
                 ReconstructFormatting();
                 var inputElement = _elementFactory.Create(_document, TagNames.Input);
                 AddElement(inputElement, ref tag, acknowledgeSelfClosing: true);
@@ -1212,15 +1239,22 @@ namespace AngleSharp.Html.Parser
             }
             else if (tagName.Is(TagNames.Form))
             {
-                if (_currentFormElement is null)
+                // Inside a template the form element pointer neither blocks a form nor
+                // points to the new one.
+                if (_currentFormElement is null || IsTemplateOpen)
                 {
                     if (IsInButtonScope())
                     {
                         InBodyEndTagParagraph(ref tag);
                     }
 
-                    _currentFormElement = _elementFactory.CreateForm(_document);
-                    AddElement(_currentFormElement, ref tag);
+                    var form = _elementFactory.CreateForm(_document);
+                    AddElement(form, ref tag);
+
+                    if (!IsTemplateOpen)
+                    {
+                        _currentFormElement = form;
+                    }
                 }
                 else
                 {
@@ -1300,6 +1334,17 @@ namespace AngleSharp.Html.Parser
                     InBodyEndTagParagraph(ref tag);
                 }
 
+                // Within a select an hr separates options: it closes an open option or optgroup
+                if (IsInScope(TagNames.Select))
+                {
+                    GenerateImpliedEndTags();
+
+                    if (IsInScope(TagNames.Option) || IsInScope(TagNames.Optgroup))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref tag);
+                    }
+                }
+
                 var hr = _elementFactory.Create(_document, TagNames.Hr);
                 AddElement(hr, ref tag, acknowledgeSelfClosing: true);
                 CloseCurrentNode();
@@ -1317,22 +1362,58 @@ namespace AngleSharp.Html.Parser
             }
             else if (tagName.Is(TagNames.Select))
             {
-                ReconstructFormatting();
-                var select = _elementFactory.Create(_document, TagNames.Select);
-                AddElement(select, ref tag);
-                _frameset = false;
-                _currentMode = _currentMode switch
+                // There are no select insertion modes any more: a select is parsed in body,
+                // and a nested select start tag closes the open one instead of nesting.
+                if (IsSelectFragment)
                 {
-                    HtmlTreeMode.InTable or HtmlTreeMode.InTableBody or HtmlTreeMode.InCaption or HtmlTreeMode.InRow or HtmlTreeMode.InCell => HtmlTreeMode.InSelectInTable,
-                    _ => HtmlTreeMode.InSelect,
-                };
+                    RaiseErrorOccurred(HtmlParseError.SelectNesting, ref tag);
+                }
+                else if (IsInScope(TagNames.Select))
+                {
+                    RaiseErrorOccurred(HtmlParseError.SelectNesting, ref tag);
+                    CloseSelect();
+                }
+                else
+                {
+                    ReconstructFormatting();
+                    var select = _elementFactory.Create(_document, TagNames.Select);
+                    AddElement(select, ref tag);
+                    _frameset = false;
+                }
             }
-            else if (tagName.IsOneOf(TagNames.Optgroup, TagNames.Option))
+            else if (tagName.Is(TagNames.Option))
             {
-                if (CurrentNode.LocalName.Is(TagNames.Option))
+                if (IsInScope(TagNames.Select))
                 {
-                    var temp = StructHtmlToken.Close(TagNames.Option);
-                    InBodyEndTagAnythingElse(ref temp);
+                    GenerateImpliedEndTagsExceptFor(TagNames.Optgroup);
+
+                    if (IsInScope(TagNames.Option))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref tag);
+                    }
+                }
+                else if (CurrentNode.LocalName.Is(TagNames.Option))
+                {
+                    CloseCurrentNode();
+                }
+
+                ReconstructFormatting();
+                AddElement(ref tag);
+            }
+            else if (tagName.Is(TagNames.Optgroup))
+            {
+                if (IsInScope(TagNames.Select))
+                {
+                    GenerateImpliedEndTags();
+
+                    if (IsInScope(TagNames.Option) || IsInScope(TagNames.Optgroup))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref tag);
+                    }
+                }
+                else if (CurrentNode.LocalName.Is(TagNames.Option))
+                {
+                    CloseCurrentNode();
                 }
 
                 ReconstructFormatting();
@@ -1501,59 +1582,6 @@ namespace AngleSharp.Html.Parser
                     _openElements[1].SetUniqueAttributes(ref tag);
                 }
             }
-            else if (tagName.Is(TagNames.IsIndex))
-            {
-                RaiseErrorOccurred(HtmlParseError.TagInappropriate, ref tag);
-
-                if (_currentFormElement is null)
-                {
-                    var temp = StructHtmlToken.Open(TagNames.Form);
-                    InBody(ref temp);
-
-                    if (tag.GetAttribute(AttributeNames.Action).Length > 0)
-                    {
-                        _currentFormElement!.SetAttribute(
-                            null,
-                            AttributeNames.Action,
-                            tag.GetAttribute(AttributeNames.Action));
-                    }
-
-                    temp = StructHtmlToken.Open(TagNames.Hr);
-                    InBody(ref temp);
-                    temp = StructHtmlToken.Open(TagNames.Label);
-                    InBody(ref temp);
-
-                    if (tag.GetAttribute(AttributeNames.Prompt).Length > 0)
-                    {
-                        AddCharacters(tag.GetAttribute(AttributeNames.Prompt));
-                    }
-                    else
-                    {
-                        AddCharacters("This is a searchable index. Enter search keywords: ");
-                    }
-
-                    var input = StructHtmlToken.Open(TagNames.Input);
-                    input.AddAttribute(AttributeNames.Name, TagNames.IsIndex);
-
-                    for (var i = 0; i < tag.AttributeCount; i++)
-                    {
-                        var attr = tag.GetAttributeAt(i);
-
-                        if (!attr.Name.IsOneOf(AttributeNames.Name, AttributeNames.Action, AttributeNames.Prompt))
-                        {
-                            input.AddAttribute(attr.Name, attr.Value);
-                        }
-                    }
-
-                    InBody(ref input);
-                    temp = StructHtmlToken.Close(TagNames.Label);
-                    InBody(ref temp);
-                    temp = StructHtmlToken.Open(TagNames.Hr);
-                    InBody(ref temp);
-                    temp = StructHtmlToken.Close(TagNames.Form);
-                    InBody(ref temp);
-                }
-            }
             else if (TagNames.AllNested.Contains(tagName))
             {
                 RaiseErrorOccurred(HtmlParseError.TagCannotStartHere, ref tag);
@@ -1607,6 +1635,27 @@ namespace AngleSharp.Html.Parser
             else if (TagNames.AllFormatting.Contains(tagName))
             {
                 HeisenbergAlgorithm(ref tag);
+            }
+            else if (tagName.Is(TagNames.Form) && IsTemplateOpen)
+            {
+                // With a template open the form element pointer is not used: the end tag
+                // closes the form in scope, together with everything still open inside it.
+                if (IsInScope(TagNames.Form))
+                {
+                    GenerateImpliedEndTags();
+
+                    if (!CurrentNode.LocalName.Is(TagNames.Form))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.FormClosedWrong, ref tag);
+                    }
+
+                    ClearStackBackTo(TagNames.Form);
+                    CloseCurrentNode();
+                }
+                else
+                {
+                    RaiseErrorOccurred(HtmlParseError.FormNotInScope, ref tag);
+                }
             }
             else if (tagName.Is(TagNames.Form))
             {
@@ -2363,268 +2412,6 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// See 8.2.5.4.16 The "in select" insertion mode.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InSelect(ref StructHtmlToken token)
-        {
-            switch (token.Type)
-            {
-                case HtmlTokenType.Character:
-                {
-                    AddCharacters(token.Data);
-                    return;
-                }
-                case HtmlTokenType.Comment:
-                {
-                    CurrentNode.AddComment(ref token);
-                    return;
-                }
-                case HtmlTokenType.Doctype:
-                {
-                    RaiseErrorOccurred(HtmlParseError.DoctypeTagInappropriate, ref token);
-                    return;
-                }
-                case HtmlTokenType.StartTag:
-                {
-                    var tagName = token.Name;
-
-                    if (tagName.Is(TagNames.Html))
-                    {
-                        InBody(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Option))
-                    {
-                        if (CurrentNode.LocalName.Is(TagNames.Option))
-                        {
-                            InSelectEndTagOption(ref token);
-                        }
-
-                        var option = _elementFactory.Create(_document, TagNames.Option);
-                        AddElement(option, ref token);
-                    }
-                    else if (tagName.Is(TagNames.Optgroup))
-                    {
-                        if (CurrentNode.LocalName.Is(TagNames.Option))
-                        {
-                            InSelectEndTagOption(ref token);
-                        }
-
-                        if (CurrentNode.LocalName.Is(TagNames.Optgroup))
-                        {
-                            InSelectEndTagOptgroup(ref token);
-                        }
-
-                        var optgroup = _elementFactory.Create(_document, TagNames.Optgroup);
-                        AddElement(optgroup, ref token);
-                    }
-                    else if (tagName.Is(TagNames.Button))
-                    {
-                        var button = _elementFactory.Create(_document, TagNames.Button);
-                        AddElement(button, ref token);
-                    }
-                    else if (tagName.Is(TagNames.Select))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.SelectNesting, ref token);
-                        InSelectEndTagSelect();
-                    }
-                    else if (TagNames.AllInput.Contains(tagName))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref token);
-
-                        if (IsInSelectScope(TagNames.Select))
-                        {
-                            InSelectEndTagSelect();
-                            Home(ref token);
-                        }
-                    }
-                    else if (tagName.IsOneOf(TagNames.Template, TagNames.Script) || IsCustomElementEverywhere(tagName))
-                    {
-                        InHead(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Xmp))
-                    {
-                        InBody(ref token);
-                    }
-                    else if (!CurrentNode.LocalName.Is(TagNames.Select))
-                    {
-                        var element = _elementFactory.CreateUnknown(_document, tagName);
-                        AddElement(element, ref token);
-                    }
-                    else
-                    {
-                        RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref token);
-                    }
-
-                    return;
-                }
-                case HtmlTokenType.EndTag:
-                {
-                    var tagName = token.Name;
-
-                    if (tagName.Is(TagNames.Template) || IsCustomElementEverywhere(tagName))
-                    {
-                        InHead(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Optgroup))
-                    {
-                        InSelectEndTagOptgroup(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Option))
-                    {
-                        InSelectEndTagOption(ref token);
-                    }
-                    else if (tagName.Is(TagNames.Select) && IsInSelectScope(TagNames.Select))
-                    {
-                        InSelectEndTagSelect();
-                    }
-                    else if (tagName.Is(TagNames.Select))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.SelectNotInScope, ref token);
-                    }
-                    else if (!CurrentNode.LocalName.Is(TagNames.Select))
-                    {
-                        // The root element is the current node if the select is only the context
-                        if (_openElements.Count > 1 && CurrentNode.LocalName.Is(tagName))
-                        {
-                            CloseCurrentNode();
-                        }
-                        else
-                        {
-                            RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref token);
-                        }
-                    }
-                    else
-                    {
-                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
-                    }
-
-                    return;
-                }
-                case HtmlTokenType.EndOfFile:
-                {
-                    InBody(ref token);
-                    return;
-                }
-                default:
-                {
-                    RaiseErrorOccurred(HtmlParseError.TokenNotPossible, ref token);
-                    return;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Intermediate step - as long as customizable select is not finished.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InButtonInSelect(ref StructHtmlToken token)
-        {
-            if (token.Type == HtmlTokenType.StartTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Select) || tagName.Is(TagNames.Option) || tagName.Is(TagNames.Optgroup))
-                {
-                    InSelect(ref token);
-                    return;
-                }
-            }
-
-            if (token.Type == HtmlTokenType.EndTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Button) && CurrentNode.LocalName.Is(TagNames.Button))
-                {
-                    CloseCurrentNode();
-                    _currentMode = HtmlTreeMode.InSelect;
-                    return;
-                }
-            }
-
-            InBody(ref token);
-        }
-
-        /// <summary>
-        /// Intermediate step - as long as customizable select is not finished.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InOptionInSelect(ref StructHtmlToken token)
-        {
-            if (token.Type == HtmlTokenType.StartTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Select) || tagName.Is(TagNames.Option) || tagName.Is(TagNames.Optgroup))
-                {
-                    InSelect(ref token);
-                    return;
-                }
-            }
-
-            if (token.Type == HtmlTokenType.EndTag)
-            {
-                var tagName = token.Name;
-
-                if (tagName.Is(TagNames.Option) && CurrentNode.LocalName.Is(TagNames.Option))
-                {
-                    CloseCurrentNode();
-                    _currentMode = HtmlTreeMode.InSelect;
-                    return;
-                }
-            }
-
-            InBody(ref token);
-        }
-
-        /// <summary>
-        /// See 8.2.5.4.17 The "in select in table" insertion mode.
-        /// </summary>
-        /// <param name="token">The passed token.</param>
-        private void InSelectInTable(ref StructHtmlToken token)
-        {
-            switch (token.Type)
-            {
-                case HtmlTokenType.StartTag:
-                {
-                    var tagName = token.Name;
-
-                    if (TagNames.AllTableSelects.Contains(tagName))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.IllegalElementInSelectDetected, ref token);
-                        InSelectEndTagSelect();
-                        Home(ref token);
-                        return;
-                    }
-
-                    break;
-                }
-                case HtmlTokenType.EndTag:
-                {
-                    var tagName = token.Name;
-
-                    if (TagNames.AllTableSelects.Contains(tagName))
-                    {
-                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
-
-                        if (IsInTableScope(tagName))
-                        {
-                            InSelectEndTagSelect();
-                            Home(ref token);
-                        }
-
-                        return;
-                    }
-
-                    break;
-                }
-            }
-
-            InSelect(ref token);
-        }
-
-        /// <summary>
         /// See 8.2.5.4.18 The "in template" insertion mode.
         /// </summary>
         /// <param name="token">The passed token.</param>
@@ -2787,10 +2574,7 @@ namespace AngleSharp.Html.Parser
             {
                 case HtmlTokenType.Character:
                 {
-                    var str = token.TrimStart();
-                    AddCharacters(str);
-
-                    if (!token.IsEmpty)
+                    if (!AddFramesetSpaces(ref token))
                     {
                         break;
                     }
@@ -2894,15 +2678,12 @@ namespace AngleSharp.Html.Parser
             {
                 case HtmlTokenType.Character:
                 {
-                    var str = token.TrimStart();
-                    AddCharacters(str);
-
-                    if (token.IsEmpty)
+                    if (!AddFramesetSpaces(ref token))
                     {
-                        return;
+                        break;
                     }
 
-                    break;
+                    return;
                 }
                 case HtmlTokenType.Comment:
                 {
@@ -3021,17 +2802,16 @@ namespace AngleSharp.Html.Parser
                 }
                 case HtmlTokenType.Character:
                 {
-                    var str = token.TrimStart();
+                    // The whitespace is processed using the rules for in body, which
+                    // reconstruct the active formatting elements before inserting it.
                     ReconstructFormatting();
-                    AddCharacters(str);
 
-                    if (!token.IsEmpty)
+                    if (!AddFramesetSpaces(ref token))
                     {
                         break;
                     }
 
                     return;
-
                 }
                 case HtmlTokenType.Doctype:
                 {
@@ -3146,45 +2926,6 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// Acts if a option end tag had been seen in the InSelect state.
-        /// </summary>
-        /// <param name="token">The actual tag token.</param>
-        private void InSelectEndTagOption(ref StructHtmlToken token)
-        {
-            if (CurrentNode.LocalName.Is(TagNames.Option))
-            {
-                CloseCurrentNode();
-            }
-            else
-            {
-                RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref token);
-            }
-        }
-
-        /// <summary>
-        /// Acts if a optgroup end tag had been seen in the InSelect state.
-        /// </summary>
-        /// <param name="token">The actual tag token.</param>
-        private void InSelectEndTagOptgroup(ref StructHtmlToken token)
-        {
-            if (_openElements.Count > 1 &&
-                _openElements[_openElements.Count - 1].LocalName.Is(TagNames.Option) &&
-                _openElements[_openElements.Count - 2].LocalName.Is(TagNames.Optgroup))
-            {
-                CloseCurrentNode();
-            }
-
-            if (CurrentNode.LocalName.Is(TagNames.Optgroup))
-            {
-                CloseCurrentNode();
-            }
-            else
-            {
-                RaiseErrorOccurred(HtmlParseError.TagDoesNotMatchCurrentNode, ref token);
-            }
-        }
-
-        /// <summary>
         /// Act as if an colgroup end tag has been found in the InColumnGroup state.
         /// </summary>
         /// <param name="token">The actual tag token.</param>
@@ -3258,7 +2999,7 @@ namespace AngleSharp.Html.Parser
 
             while (isOpen)
             {
-                if (node.LocalName.Is(TagNames.Li))
+                if (IsHtmlElement(node, TagNames.Li))
                 {
                     var temp = StructHtmlToken.Close(node.LocalName);
                     InBody(ref temp);
@@ -3296,7 +3037,7 @@ namespace AngleSharp.Html.Parser
 
             while (isOpen)
             {
-                if (node.LocalName.IsOneOf(TagNames.Dd, TagNames.Dt))
+                if (IsHtmlElement(node, TagNames.Dd) || IsHtmlElement(node, TagNames.Dt))
                 {
                     var temp = StructHtmlToken.Close(node.LocalName);
                     InBody(ref temp);
@@ -3595,7 +3336,7 @@ namespace AngleSharp.Html.Parser
 
             while (node is not null)
             {
-                if (node.LocalName.Is(tag.Name))
+                if (IsHtmlElement(node, tag.Name))
                 {
                     GenerateImpliedEndTagsExceptFor(tag.Name);
 
@@ -3722,21 +3463,13 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// Act as if an select end tag has been found in the InSelect state.
+        /// Pops elements until a select element has been popped, for a select or input start
+        /// tag while a select is in scope.
         /// </summary>
-        /// <returns>True if the token was not ignored, otherwise false.</returns>
-        private void InSelectEndTagSelect()
+        private void CloseSelect()
         {
-            // With a select as the context of a fragment there may be none to close, and going
-            // back to one nevertheless would take the root element off the stack as well
-            if (!TagCurrentlyOpen(TagNames.Select))
-            {
-                return;
-            }
-
             ClearStackBackTo(TagNames.Select);
             CloseCurrentNode();
-            Reset();
         }
 
         /// <summary>
@@ -3801,8 +3534,12 @@ namespace AngleSharp.Html.Parser
             {
                 case HtmlTokenType.Character:
                 {
-                    AddCharacters(token.Data.Replace(Symbols.Null, Symbols.Replacement));
-                    _frameset = !token.HasContent && _frameset;
+                    var data = token.Data;
+                    AddCharacters(data.Replace(Symbols.Null, Symbols.Replacement));
+
+                    // A NULL becomes U+FFFD, but unlike every other character that is not
+                    // whitespace it leaves frameset-ok as it is.
+                    _frameset = _frameset && IsSpaceOrNull(data.Memory.Span);
                     return;
                 }
                 case HtmlTokenType.StartTag:
@@ -3837,6 +3574,14 @@ namespace AngleSharp.Html.Parser
                 case HtmlTokenType.EndTag:
                 {
                     var tagName = token.Name;
+
+                    if (tagName.IsOneOf(TagNames.Br, TagNames.P))
+                    {
+                        RaiseErrorOccurred(HtmlParseError.TagCannotEndHere, ref token);
+                        ForeignBreakout(ref token);
+                        return;
+                    }
+
                     var node = CurrentNode;
 
                     // Only a script end tag finishes a script here; any other end tag walks the
@@ -3854,8 +3599,8 @@ namespace AngleSharp.Html.Parser
 
                     // Foreign elements have the name of their tag, or its SVG spelling
                     if (_openIndex is not null &&
-                        !_openIndex.IsAbove(tagName, OpenElementBoundary.Html) &&
-                        !_openIndex.IsAbove(tagName.SanatizeSvgTagName(), OpenElementBoundary.Html))
+                        !_openIndex.IsForeignAbove(tagName, OpenElementBoundary.Html) &&
+                        !_openIndex.IsForeignAbove(tagName.SanatizeSvgTagName(), OpenElementBoundary.Html))
                     {
                         Home(ref token);
                         return;
@@ -3921,7 +3666,7 @@ namespace AngleSharp.Html.Parser
                 if (!selfClosing)
                 {
                     PushOpenElement(node, depth, parent);
-                    _tokenizer.IsAcceptingCharacterData = true;
+                    UpdateForeignState(node);
                 }
             }
         }
@@ -3958,7 +3703,17 @@ namespace AngleSharp.Html.Parser
         private void ForeignNormalTag(ref StructHtmlToken tag)
         {
             RaiseErrorOccurred(HtmlParseError.TagCannotStartHere, ref tag);
+            ForeignBreakout(ref tag);
+        }
 
+        /// <summary>
+        /// Leaves foreign content for a breakout start tag, or for a br or p end tag: pops
+        /// up to a MathML text integration point, an HTML integration point or an HTML
+        /// element and reprocesses the token in the current insertion mode.
+        /// </summary>
+        /// <param name="tag">The token to reprocess.</param>
+        private void ForeignBreakout(ref StructHtmlToken tag)
+        {
             // The fragment case has no exception here: its root html element is in the HTML
             // namespace, so the loop stops there at the latest. That is also why the token is
             // reprocessed through Home rather than Consume - with an SVG or MathML context the
@@ -3981,6 +3736,14 @@ namespace AngleSharp.Html.Parser
         #region Scope
 
         /// <summary>
+        /// Gets if the node is the HTML element of the given name. What the spec looks for on
+        /// the stack of open elements by tag name - in a scope, to pop up to, to close - is an
+        /// HTML element: an SVG or MathML element of the same local name is no match.
+        /// </summary>
+        private static Boolean IsHtmlElement(IConstructableElement node, StringOrMemory tagName) =>
+            (node.Flags & NodeFlags.HtmlMember) != NodeFlags.None && node.LocalName.Is(tagName);
+
+        /// <summary>
         /// Determines if the given tag name is in the global scope.
         /// </summary>
         /// <param name="tagName">The tag name to check.</param>
@@ -3996,7 +3759,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(tagName))
+                if (IsHtmlElement(node, tagName))
                 {
                     return true;
                 }
@@ -4024,7 +3787,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (tags.Contains(node.LocalName))
+                if ((node.Flags & NodeFlags.HtmlMember) != NodeFlags.None && tags.Contains(node.LocalName))
                 {
                     return true;
                 }
@@ -4052,7 +3815,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(TagNames.Li))
+                if (IsHtmlElement(node, TagNames.Li))
                 {
                     return true;
                 }
@@ -4089,11 +3852,11 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(p))
+                if (IsHtmlElement(node, p))
                 {
                     return true;
                 }
-                else if (node.Flags.HasFlag(NodeFlags.Scoped) || node.LocalName.Is(TagNames.Button))
+                else if (node.Flags.HasFlag(NodeFlags.Scoped) || IsHtmlElement(node, TagNames.Button))
                 {
                     return false;
                 }
@@ -4117,7 +3880,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (tags.Contains(node.LocalName))
+                if ((node.Flags & NodeFlags.HtmlMember) != NodeFlags.None && tags.Contains(node.LocalName))
                 {
                     return true;
                 }
@@ -4146,7 +3909,7 @@ namespace AngleSharp.Html.Parser
             {
                 var node = _openElements[i];
 
-                if (node.LocalName.Is(tagName))
+                if (IsHtmlElement(node, tagName))
                 {
                     return true;
                 }
@@ -4159,33 +3922,25 @@ namespace AngleSharp.Html.Parser
             return false;
         }
 
-        /// <summary>
-        /// Determines if the given tag name is in the select scope.
-        /// </summary>
-        /// <param name="tagName">The tag name to check.</param>
-        /// <returns>True if it is in scope, otherwise false.</returns>
-        private Boolean IsInSelectScope(StringOrMemory tagName)
-        {
-            for (var i = _openElements.Count - 1; i >= 0; i--)
-            {
-                var node = _openElements[i];
+        #endregion
 
-                if (node.LocalName.Is(tagName))
-                {
-                    return true;
-                }
-                else if (!node.Flags.HasFlag(NodeFlags.HtmlSelectScoped))
+        #region Helpers
+
+        /// <summary>
+        /// Gets if the text consists of whitespace and NULL characters only.
+        /// </summary>
+        private static Boolean IsSpaceOrNull(ReadOnlySpan<Char> text)
+        {
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (text[i] != Symbols.Null && !text[i].IsSpaceCharacter())
                 {
                     return false;
                 }
             }
 
-            return false;
+            return true;
         }
-
-        #endregion
-
-        #region Helpers
 
         /// <summary>
         /// Checks if the given element is actually an HTML Text Insertation Point.
@@ -4329,7 +4084,7 @@ namespace AngleSharp.Html.Parser
 
             for (var i = 0; i < _openElements.Count; i++)
             {
-                if (_openElements[i].LocalName.Is(tagName))
+                if (IsHtmlElement(_openElements[i], tagName))
                 {
                     return true;
                 }
@@ -4388,7 +4143,7 @@ namespace AngleSharp.Html.Parser
             _document.AddNode(element);
             SetupElement(element, ref tag, false);
             PushOpenElement(element, 1);
-            _tokenizer.IsAcceptingCharacterData = false;
+            UpdateForeignState(element);
             _document.ApplyManifest();
         }
 
@@ -4432,6 +4187,20 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
+        /// Tells the tokenizer what the adjusted current node means for it. A CDATA section is
+        /// one only in foreign content. A U+0000 NULL in the data or a CDATA section is up to
+        /// the tree builder: the rules for foreign content turn it into U+FFFD, the HTML rules
+        /// (which also apply at an integration point) ignore it. Hence the tokenizer keeps it
+        /// only where characters go to the rules for foreign content and drops it elsewhere.
+        /// </summary>
+        private void UpdateForeignState(IConstructableElement? node)
+        {
+            var foreign = node is not null && (node.Flags & NodeFlags.HtmlMember) == NodeFlags.None;
+            _tokenizer.IsAcceptingCharacterData = foreign;
+            _tokenizer.IsKeepingNull = foreign && (node!.Flags & NodeFlags.MathTip) == NodeFlags.None && !IsHtmlTip(node);
+        }
+
+        /// <summary>
         /// Pops the last node from the stack of open nodes.
         /// </summary>
         private void CloseCurrentNode()
@@ -4439,8 +4208,7 @@ namespace AngleSharp.Html.Parser
             if (_openElements.Count > 0)
             {
                 CloseNodeAt(_openElements.Count - 1);
-                var node = AdjustedCurrentNode;
-                _tokenizer.IsAcceptingCharacterData = node is not null && !node.Flags.HasFlag(NodeFlags.HtmlMember);
+                UpdateForeignState(AdjustedCurrentNode);
             }
         }
 
@@ -4529,7 +4297,7 @@ namespace AngleSharp.Html.Parser
                 registry.NodeInserted(inserted);
             }
 
-            _tokenizer.IsAcceptingCharacterData = !element.Flags.HasFlag(NodeFlags.HtmlMember);
+            UpdateForeignState(element);
         }
 
         /// <summary>
@@ -5044,6 +4812,44 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
+        /// Inserts the whitespace characters of a character token in a frameset insertion
+        /// mode. The spec processes a token per character there: whitespace is inserted and
+        /// every other character is a parse error that is ignored, so " te st" keeps both
+        /// spaces. A run of whitespace only, the common case, is inserted as it is.
+        /// </summary>
+        /// <returns>False if characters other than whitespace were ignored.</returns>
+        private Boolean AddFramesetSpaces(ref StructHtmlToken token)
+        {
+            var leading = token.TrimStart();
+
+            if (token.IsEmpty)
+            {
+                AddCharacters(leading);
+                return true;
+            }
+
+            var rest = token.Data.Memory.Span;
+            var sb = StringBuilderPool.Obtain();
+            var span = leading.Memory.Span;
+
+            for (var i = 0; i < span.Length; i++)
+            {
+                sb.Append(span[i]);
+            }
+
+            for (var i = 0; i < rest.Length; i++)
+            {
+                if (rest[i].IsSpaceCharacter())
+                {
+                    sb.Append(rest[i]);
+                }
+            }
+
+            AddCharacters(sb.ToPool());
+            return false;
+        }
+
+        /// <summary>
         /// Inserts the given characters into the current node.
         /// </summary>
         /// <param name="text">The characters to insert.</param>
@@ -5129,7 +4935,7 @@ namespace AngleSharp.Html.Parser
         {
             var node = CurrentNode;
 
-            while (!node.LocalName.Is(tagName) && !(node is HtmlHtmlElement || node is HtmlTemplateElement))
+            while (!IsHtmlElement(node, tagName) && !(node is HtmlHtmlElement || node is HtmlTemplateElement))
             {
                 CloseCurrentNode();
                 node = CurrentNode;
@@ -5143,7 +4949,8 @@ namespace AngleSharp.Html.Parser
         {
             var node = CurrentNode;
 
-            while (!tags.Contains(node.LocalName) && !node.LocalName.IsOneOf(TagNames.Html, TagNames.Template))
+            while (!((node.Flags & NodeFlags.HtmlMember) != NodeFlags.None &&
+                (tags.Contains(node.LocalName) || node.LocalName.IsOneOf(TagNames.Html, TagNames.Template))))
             {
                 CloseCurrentNode();
                 node = CurrentNode;
