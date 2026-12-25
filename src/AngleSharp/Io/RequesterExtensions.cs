@@ -33,6 +33,9 @@ namespace AngleSharp.Io
         // HttpStatusCode.PermanentRedirect is missing in .NET Standard 2.0
         private const HttpStatusCode PermanentRedirect = (HttpStatusCode)308;
 
+        // the redirect limit of a fetch (Fetch 4.4, HTTP-redirect fetch step 5)
+        private const Int32 MaxRedirects = 20;
+
         /// <summary>
         /// Performs a potentially CORS-enabled fetch from the given URI by
         /// using an asynchronous GET request. For more information see:
@@ -69,24 +72,43 @@ namespace AngleSharp.Io
 
         #region Fetching
 
-        private static IDownload FetchFromSameOriginAsync(this IResourceLoader loader, Url url, CorsRequest cors)
+        private static IDownload FetchFromSameOriginAsync(this IResourceLoader loader, Url url, CorsRequest cors, Int32 redirectCount = 0)
         {
             var request = cors.Request;
             var download = loader.FetchAsync(new ResourceRequest(request.Source, url)
             {
                 Origin = request.Origin,
-                IsManualRedirectDesired = true
+                IsManualRedirectDesired = true,
+                IsCookieBlocked = request.IsCookieBlocked,
+                IsCredentialOmitted = request.IsCredentialOmitted,
+                IsSameOriginForced = request.IsSameOriginForced,
             });
 
             return download.Wrap(response =>
             {
                 if (response.IsRedirected())
                 {
-                    url.Href = response.Headers.GetOrDefault(HeaderNames.Location, url.Href);
+                    var location = response.Headers.GetOrDefault(HeaderNames.Location, null);
+                    response.Dispose();
 
-                    return request.Origin.Is(url.Origin) ?
-                        loader.FetchWithCorsAsync(cors.RedirectTo(url)) :
-                        loader.FetchFromSameOriginAsync(url, cors);
+                    // the redirect is checked here, so its limit is kept here as well (Fetch 4.4)
+                    if (String.IsNullOrWhiteSpace(location) || redirectCount >= MaxRedirects)
+                    {
+                        throw new DomException(DomError.Network);
+                    }
+
+                    var target = new Url(url, location!.Trim());
+
+                    if (target.IsInvalid)
+                    {
+                        throw new DomException(DomError.Network);
+                    }
+
+                    // a redirect within the origin is followed as before; one to another origin
+                    // becomes a CORS request of its own
+                    return request.Origin.Is(target.Origin) ?
+                        loader.FetchFromSameOriginAsync(target, cors, redirectCount + 1) :
+                        loader.FetchWithCorsAsync(cors.RedirectTo(target));
                 }
 
                 return cors.CheckIntegrity(download);

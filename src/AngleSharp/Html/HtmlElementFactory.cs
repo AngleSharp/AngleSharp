@@ -143,7 +143,7 @@ sealed class HtmlElementFactory : IElementFactory<Document, HtmlElement>
         { TagNames.Bgsound, (document, prefix) => new HtmlBgsoundElement(document, prefix) },
         { TagNames.Marquee, (document, prefix) => new HtmlMarqueeElement(document, prefix) },
         { TagNames.Data, (document, prefix) => new HtmlDataElement(document, prefix) },
-        { TagNames.Plaintext, (document, prefix) => new HtmlSemanticElement(document, TagNames.Plaintext, prefix) },
+        { TagNames.Plaintext, (document, prefix) => new HtmlPlaintextElement(document, prefix) },
         { TagNames.IsIndex, (document, prefix) => new HtmlIsIndexElement(document, prefix) },
         { TagNames.Mark, (document, _) => new HtmlElement(document, TagNames.Mark) },
         { TagNames.Sub, (document, _) => new HtmlElement(document, TagNames.Sub) },

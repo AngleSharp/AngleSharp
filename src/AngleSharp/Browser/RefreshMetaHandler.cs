@@ -11,6 +11,9 @@ namespace AngleSharp.Browser
     /// </summary>
     public class RefreshMetaHandler : IMetaHandler
     {
+        // Task.Delay takes at most Int32.MaxValue milliseconds on every target
+        private const Int32 MaxDelaySeconds = Int32.MaxValue / 1000;
+
         private readonly Predicate<Url> _shouldRefresh;
 
         /// <summary>
@@ -26,10 +29,9 @@ namespace AngleSharp.Browser
         {
             var metaValue = element.HttpEquivalent;
 
-            if (metaValue.Isi("refresh"))
+            if (metaValue.Isi("refresh") && element.Content is { } content)
             {
                 var document = element.Owner!;
-                var content = element.Content!;
                 var baseUrl = new Url(document.DocumentUri);
                 var redirectUrl = baseUrl;
                 var delay = content;
@@ -51,7 +53,8 @@ namespace AngleSharp.Browser
                     }
                 }
 
-                if (Int32.TryParse(delay, out var delaySeconds))
+                // a negative delay is no refresh, and one longer than a timer can wait is never due
+                if (Int32.TryParse(delay, out var delaySeconds) && delaySeconds >= 0 && delaySeconds <= MaxDelaySeconds && _shouldRefresh(redirectUrl))
                 {
                     var delayTime = TimeSpan.FromSeconds(delaySeconds);
 

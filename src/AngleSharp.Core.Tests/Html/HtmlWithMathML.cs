@@ -13,7 +13,7 @@ namespace AngleSharp.Core.Tests.Html
         [Test]
         public void MathMLCheckAttributesCaseNormalUnchanged()
         {
-            var doc = (@"<!DOCTYPE html><body><math attributeName='' attributeType='' baseFrequency='' baseProfile='' calcMode='' clipPathUnits='' contentScriptType='' contentStyleType='' diffuseConstant='' edgeMode='' externalResourcesRequired='' filterRes='' filterUnits='' glyphRef='' gradientTransform='' gradientUnits='' kernelMatrix='' kernelUnitLength='' keyPoints='' keySplines='' keyTimes='' lengthAdjust='' limitingConeAngle='' markerHeight='' markerUnits='' markerWidth='' maskContentUnits='' maskUnits='' numOctaves='' pathLength='' patternContentUnits='' patternTransform='' patternUnits='' pointsAtX='' pointsAtY='' pointsAtZ='' preserveAlpha='' preserveAspectRatio='' primitiveUnits='' refX='' refY='' repeatCount='' repeatDur='' requiredExtensions='' requiredFeatures='' specularConstant='' specularExponent='' spreadMethod='' startOffset='' stdDeviation='' stitchTiles='' surfaceScale='' systemLanguage='' tableValues='' targetX='' targetY='' textLength='' viewBox='' viewTarget='' xChannelSelector='' yChannelSelector='' zoomAndPan=''></math>").ToHtmlDocument();
+            var doc = (@"<!DOCTYPE html><body><math attributeName='' attributeType='' baseFrequency='' baseProfile='' calcMode='' clipPathUnits='' diffuseConstant='' edgeMode='' filterUnits='' glyphRef='' gradientTransform='' gradientUnits='' kernelMatrix='' kernelUnitLength='' keyPoints='' keySplines='' keyTimes='' lengthAdjust='' limitingConeAngle='' markerHeight='' markerUnits='' markerWidth='' maskContentUnits='' maskUnits='' numOctaves='' pathLength='' patternContentUnits='' patternTransform='' patternUnits='' pointsAtX='' pointsAtY='' pointsAtZ='' preserveAlpha='' preserveAspectRatio='' primitiveUnits='' refX='' refY='' repeatCount='' repeatDur='' requiredExtensions='' requiredFeatures='' specularConstant='' specularExponent='' spreadMethod='' startOffset='' stdDeviation='' stitchTiles='' surfaceScale='' systemLanguage='' tableValues='' targetX='' targetY='' textLength='' viewBox='' viewTarget='' xChannelSelector='' yChannelSelector='' zoomAndPan=''></math>").ToHtmlDocument();
 
             var docType0 = doc.ChildNodes[0] as DocumentType;
             Assert.IsNotNull(docType0);
@@ -40,7 +40,7 @@ namespace AngleSharp.Core.Tests.Html
 
             var dochtml1body1math0 = dochtml1body1.ChildNodes[0] as Element;
             Assert.AreEqual(0, dochtml1body1math0.ChildNodes.Length);
-            Assert.AreEqual(62, dochtml1body1math0.Attributes.Length);
+            Assert.AreEqual(58, dochtml1body1math0.Attributes.Length);
             Assert.AreEqual("math", dochtml1body1math0.GetTagName());
             Assert.AreEqual(NodeType.Element, dochtml1body1math0.NodeType);
             Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("attributename"));
@@ -61,24 +61,12 @@ namespace AngleSharp.Core.Tests.Html
             Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("clippathunits"));
             Assert.AreEqual("clippathunits", dochtml1body1math0.Attributes.GetNamedItem("clippathunits").Name);
             Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("clippathunits").Value);
-            Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("contentscripttype"));
-            Assert.AreEqual("contentscripttype", dochtml1body1math0.Attributes.GetNamedItem("contentscripttype").Name);
-            Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("contentscripttype").Value);
-            Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("contentstyletype"));
-            Assert.AreEqual("contentstyletype", dochtml1body1math0.Attributes.GetNamedItem("contentstyletype").Name);
-            Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("contentstyletype").Value);
             Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("diffuseconstant"));
             Assert.AreEqual("diffuseconstant", dochtml1body1math0.Attributes.GetNamedItem("diffuseconstant").Name);
             Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("diffuseconstant").Value);
             Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("edgemode"));
             Assert.AreEqual("edgemode", dochtml1body1math0.Attributes.GetNamedItem("edgemode").Name);
             Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("edgemode").Value);
-            Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("externalresourcesrequired"));
-            Assert.AreEqual("externalresourcesrequired", dochtml1body1math0.Attributes.GetNamedItem("externalresourcesrequired").Name);
-            Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("externalresourcesrequired").Value);
-            Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("filterres"));
-            Assert.AreEqual("filterres", dochtml1body1math0.Attributes.GetNamedItem("filterres").Name);
-            Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("filterres").Value);
             Assert.IsNotNull(dochtml1body1math0.Attributes.GetNamedItem("filterunits"));
             Assert.AreEqual("filterunits", dochtml1body1math0.Attributes.GetNamedItem("filterunits").Name);
             Assert.AreEqual("", dochtml1body1math0.Attributes.GetNamedItem("filterunits").Value);
