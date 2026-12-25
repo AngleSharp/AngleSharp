@@ -39,7 +39,7 @@ namespace AngleSharp.Html.Forms.Submitters
             {
                 _writers.Add(stream =>
                 {
-                    stream.WriteLine("Content-Disposition: form-data; name=\"{0}\"", _htmlEncoder.Encode(entry.Name, _encoding));
+                    stream.WriteLine("Content-Disposition: form-data; name=\"{0}\"", EscapeParameter(_htmlEncoder.Encode(entry.Name, _encoding)));
                     stream.WriteLine();
                     stream.WriteLine(_htmlEncoder.Encode(value, _encoding));
                 });
@@ -55,8 +55,8 @@ namespace AngleSharp.Html.Forms.Submitters
                     var hasContent = content != null && content?.Name != null && content.Type != null && content.Body != null;
 
                     stream.WriteLine("Content-Disposition: form-data; name=\"{0}\"; filename=\"{1}\"",
-                        _htmlEncoder.Encode(entry.Name, _encoding), _htmlEncoder.Encode(fileName, _encoding));
-                    stream.WriteLine("Content-Type: {0}", contentType);
+                        EscapeParameter(_htmlEncoder.Encode(entry.Name, _encoding)), EscapeParameter(_htmlEncoder.Encode(fileName, _encoding)));
+                    stream.WriteLine("Content-Type: {0}", RemoveLineBreaks(contentType));
                     stream.WriteLine();
 
                     if (hasContent)
@@ -85,6 +85,29 @@ namespace AngleSharp.Html.Forms.Submitters
             stream.Write(_boundary);
             stream.Write(DashDash);
         }
+
+        #endregion
+
+        #region Helpers
+
+        // A name or file name is quoted in its header, so a quote or a line break in it would end
+        // the parameter or the header and let the field write headers of its own (HTML 4.10.21.8)
+        private static String EscapeParameter(String value)
+        {
+            if (value.IndexOfAny(ParameterSpecials) < 0)
+            {
+                return value;
+            }
+
+            return value.Replace("\"", "%22").Replace("\r", "%0D").Replace("\n", "%0A");
+        }
+
+        private static String RemoveLineBreaks(String? value) =>
+            value is null || value.IndexOfAny(LineBreaks) < 0 ? value ?? String.Empty : value.Replace("\r", String.Empty).Replace("\n", String.Empty);
+
+        private static readonly Char[] ParameterSpecials = ['"', '\r', '\n'];
+
+        private static readonly Char[] LineBreaks = ['\r', '\n'];
 
         #endregion
     }

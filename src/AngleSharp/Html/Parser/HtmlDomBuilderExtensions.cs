@@ -15,7 +15,7 @@ namespace AngleSharp.Html.Parser
     /// </summary>
     static class HtmlDomBuilderExtensions
     {
-        public static HtmlTreeMode? SelectMode(this IConstructableElement element, Boolean isLast, Stack<HtmlTreeMode> templateModes)
+        public static HtmlTreeMode? SelectMode(this IConstructableElement element, Boolean isLast, Stack<HtmlTreeMode> templateModes, Boolean hasHead)
         {
             if (element.Flags.HasFlag(NodeFlags.HtmlMember))
             {
@@ -59,7 +59,9 @@ namespace AngleSharp.Html.Parser
                 }
                 else if (tagName.Is(TagNames.Html))
                 {
-                    return HtmlTreeMode.BeforeHead;
+                    // Once there is a head the mode is after head - e.g. when a template
+                    // processed in the head after </head> closes again.
+                    return hasHead ? HtmlTreeMode.AfterHead : HtmlTreeMode.BeforeHead;
                 }
                 else if (tagName.Is(TagNames.Head))
                 {

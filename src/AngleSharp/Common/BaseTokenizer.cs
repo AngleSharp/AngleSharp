@@ -34,6 +34,8 @@ namespace AngleSharp.Common
         private Boolean _disposed;
         // If the source read in bulk holds a U+FFFF, which a run must not take in as it is
         private Boolean _hasNonCharacter;
+        // The encoding of the source when _hasNonCharacter was found
+        private Encoding _scannedEncoding;
 
         #endregion
 
@@ -76,6 +78,7 @@ namespace AngleSharp.Common
             _row = 1;
             _columns = new Stack<UInt16>();
             _hasNonCharacter = FindNonCharacter();
+            _scannedEncoding = _source.CurrentEncoding;
         }
 
         #endregion
@@ -321,8 +324,14 @@ namespace AngleSharp.Common
                 _charBuffer.EnsureCapacity(length);
             }
 
-            // Decoded again, so it may hold other characters than before
-            _hasNonCharacter = FindNonCharacter();
+            // Only a new encoding decodes the source again, so it may hold other characters than before
+            var encoding = _source.CurrentEncoding;
+
+            if (!ReferenceEquals(encoding, _scannedEncoding))
+            {
+                _scannedEncoding = encoding;
+                _hasNonCharacter = FindNonCharacter();
+            }
         }
 
         #endregion

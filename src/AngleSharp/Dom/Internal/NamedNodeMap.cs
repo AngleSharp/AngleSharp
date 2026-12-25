@@ -298,6 +298,9 @@ namespace AngleSharp.Dom
                             }
                         }
 
+                        // the replaced attribute is free again, as after a removal: it may be set
+                        // on another element, and changing it no longer reports on this one
+                        attr.Container = null;
                         NotifyChanged(proposed, proposed.Value, attr.Value, suppressMutationObservers);
                         return attr;
                     }

@@ -58,6 +58,9 @@ enum OpenElementBoundary : Byte
 /// and each boundary the labels of the matching elements are kept in that order, hence
 /// whether a name is in scope only takes comparing the topmost label of either. An element
 /// leaving the stack from the middle takes its label along and leaves the others untouched.
+/// The names of HTML elements and of foreign ones are kept apart: the tree builder looks for
+/// an HTML element of a name everywhere but in the end tag steps of foreign content, which
+/// stop at the first HTML element and hence only ever match a foreign one.
 /// </remarks>
 sealed class OpenElementIndex
 {
@@ -68,6 +71,7 @@ sealed class OpenElementIndex
     private readonly SegmentedList<Int32> _labels;
     private readonly Dictionary<IConstructableElement, Int32> _elements;
     private readonly Dictionary<StringOrMemory, SegmentedList<Int32>> _names;
+    private readonly Dictionary<StringOrMemory, SegmentedList<Int32>> _foreignNames;
     private readonly SegmentedList<Int32>[] _boundaries;
     private readonly Stack<SegmentedList<Int32>> _unused;
 
@@ -80,6 +84,7 @@ sealed class OpenElementIndex
         _labels = new SegmentedList<Int32>();
         _elements = new Dictionary<IConstructableElement, Int32>(IdentityComparer.Instance);
         _names = new Dictionary<StringOrMemory, SegmentedList<Int32>>(OrdinalStringOrMemoryComparer.Instance);
+        _foreignNames = new Dictionary<StringOrMemory, SegmentedList<Int32>>(OrdinalStringOrMemoryComparer.Instance);
         _boundaries = new SegmentedList<Int32>[BoundaryCount];
         _unused = new Stack<SegmentedList<Int32>>();
 
@@ -110,7 +115,7 @@ sealed class OpenElementIndex
     public Boolean Contains(IConstructableElement element) => _elements.ContainsKey(element);
 
     /// <summary>
-    /// Gets if an element with the given name is open.
+    /// Gets if an HTML element with the given name is open.
     /// </summary>
     public Boolean Contains(StringOrMemory name) => _names.ContainsKey(name);
 
@@ -120,18 +125,18 @@ sealed class OpenElementIndex
     public Boolean Contains(OpenElementBoundary boundary) => _boundaries[(Int32)boundary].Count > 0;
 
     /// <summary>
-    /// Gets if a walk from the top finds an element with the given name no later than the
+    /// Gets if a walk from the top finds an HTML element with the given name no later than the
     /// first one of the boundary.
     /// </summary>
     public Boolean IsWithin(StringOrMemory name, OpenElementBoundary boundary)
     {
-        var label = GetTopmost(name);
+        var label = GetTopmost(_names, name);
         return label >= 0 && label >= GetTopmost(boundary);
     }
 
     /// <summary>
-    /// Gets if a walk from the top finds an element with one of the given names no later than
-    /// the first one of the boundary.
+    /// Gets if a walk from the top finds an HTML element with one of the given names no later
+    /// than the first one of the boundary.
     /// </summary>
     public Boolean IsWithin(HashSet<StringOrMemory> names, OpenElementBoundary boundary)
     {
@@ -147,15 +152,17 @@ sealed class OpenElementIndex
     }
 
     /// <summary>
-    /// Gets if the topmost element with the given name is above any element of the boundary,
-    /// i.e., the same without the elements of the boundary that have the name themselves.
+    /// Gets if the topmost SVG or MathML element with the given name is above any element of
+    /// the boundary.
     /// </summary>
-    public Boolean IsAbove(StringOrMemory name, OpenElementBoundary boundary) => GetTopmost(name) > GetTopmost(boundary);
+    public Boolean IsForeignAbove(StringOrMemory name, OpenElementBoundary boundary) =>
+        GetTopmost(_foreignNames, name) > GetTopmost(boundary);
 
     /// <summary>
-    /// Gets if the topmost element with the first name is above any element with the second.
+    /// Gets if the topmost HTML element with the first name is above any HTML element with
+    /// the second.
     /// </summary>
-    public Boolean IsAbove(StringOrMemory name, StringOrMemory other) => GetTopmost(name) > GetTopmost(other);
+    public Boolean IsAbove(StringOrMemory name, StringOrMemory other) => GetTopmost(_names, name) > GetTopmost(_names, other);
 
     /// <summary>
     /// Gets the position of the topmost element that belongs to the boundary, or -1.
@@ -177,11 +184,12 @@ sealed class OpenElementIndex
     {
         var label = _labels.Count > 0 ? _labels[_labels.Count - 1] + 1 : 0;
         var name = element.LocalName;
+        var byName = NamesOf(element);
 
-        if (!_names.TryGetValue(name, out var names))
+        if (!byName.TryGetValue(name, out var names))
         {
             names = _unused.Count > 0 ? _unused.Pop() : new SegmentedList<Int32>();
-            _names.Add(name, names);
+            byName.Add(name, names);
         }
 
         _labels.Add(label);
@@ -207,13 +215,15 @@ sealed class OpenElementIndex
         _labels.RemoveAt(index);
         _elements.Remove(element);
 
-        if (_names.TryGetValue(name, out var names))
+        var byName = NamesOf(element);
+
+        if (byName.TryGetValue(name, out var names))
         {
             Remove(names, label);
 
             if (names.Count == 0)
             {
-                _names.Remove(name);
+                byName.Remove(name);
                 _unused.Push(names);
             }
         }
@@ -254,10 +264,13 @@ sealed class OpenElementIndex
         _elements[element] = upper;
         _elements[above] = lower;
 
-        if (!name.Equals(nameAbove))
+        var byName = NamesOf(element);
+        var byNameAbove = NamesOf(above);
+
+        if (!name.Equals(nameAbove) || byName != byNameAbove)
         {
-            Relabel(_names[name], lower, upper);
-            Relabel(_names[nameAbove], upper, lower);
+            Relabel(byName[name], lower, upper);
+            Relabel(byNameAbove[nameAbove], upper, lower);
         }
 
         for (var i = 0; i < BoundaryCount; i++)
@@ -275,8 +288,11 @@ sealed class OpenElementIndex
 
     #region Helpers
 
-    private Int32 GetTopmost(StringOrMemory name) =>
-        _names.TryGetValue(name, out var labels) ? labels[labels.Count - 1] : -1;
+    private static Int32 GetTopmost(Dictionary<StringOrMemory, SegmentedList<Int32>> byName, StringOrMemory name) =>
+        byName.TryGetValue(name, out var labels) ? labels[labels.Count - 1] : -1;
+
+    private Dictionary<StringOrMemory, SegmentedList<Int32>> NamesOf(IConstructableElement element) =>
+        (element.Flags & NodeFlags.HtmlMember) != NodeFlags.None ? _names : _foreignNames;
 
     private Int32 GetTopmost(OpenElementBoundary boundary)
     {
