@@ -2770,10 +2770,7 @@ namespace AngleSharp.Html.Parser
             {
                 case HtmlTokenType.Character:
                 {
-                    var str = token.TrimStart();
-                    AddCharacters(str);
-
-                    if (!token.IsEmpty)
+                    if (!AddFramesetSpaces(ref token))
                     {
                         break;
                     }
@@ -2877,15 +2874,12 @@ namespace AngleSharp.Html.Parser
             {
                 case HtmlTokenType.Character:
                 {
-                    var str = token.TrimStart();
-                    AddCharacters(str);
-
-                    if (token.IsEmpty)
+                    if (!AddFramesetSpaces(ref token))
                     {
-                        return;
+                        break;
                     }
 
-                    break;
+                    return;
                 }
                 case HtmlTokenType.Comment:
                 {
@@ -3004,17 +2998,16 @@ namespace AngleSharp.Html.Parser
                 }
                 case HtmlTokenType.Character:
                 {
-                    var str = token.TrimStart();
+                    // The whitespace is processed using the rules for in body, which
+                    // reconstruct the active formatting elements before inserting it.
                     ReconstructFormatting();
-                    AddCharacters(str);
 
-                    if (!token.IsEmpty)
+                    if (!AddFramesetSpaces(ref token))
                     {
                         break;
                     }
 
                     return;
-
                 }
                 case HtmlTokenType.Doctype:
                 {
@@ -5083,6 +5076,44 @@ namespace AngleSharp.Html.Parser
             }
 
             return -1;
+        }
+
+        /// <summary>
+        /// Inserts the whitespace characters of a character token in a frameset insertion
+        /// mode. The spec processes a token per character there: whitespace is inserted and
+        /// every other character is a parse error that is ignored, so " te st" keeps both
+        /// spaces. A run of whitespace only, the common case, is inserted as it is.
+        /// </summary>
+        /// <returns>False if characters other than whitespace were ignored.</returns>
+        private Boolean AddFramesetSpaces(ref StructHtmlToken token)
+        {
+            var leading = token.TrimStart();
+
+            if (token.IsEmpty)
+            {
+                AddCharacters(leading);
+                return true;
+            }
+
+            var rest = token.Data.Memory.Span;
+            var sb = StringBuilderPool.Obtain();
+            var span = leading.Memory.Span;
+
+            for (var i = 0; i < span.Length; i++)
+            {
+                sb.Append(span[i]);
+            }
+
+            for (var i = 0; i < rest.Length; i++)
+            {
+                if (rest[i].IsSpaceCharacter())
+                {
+                    sb.Append(rest[i]);
+                }
+            }
+
+            AddCharacters(sb.ToPool());
+            return false;
         }
 
         /// <summary>
