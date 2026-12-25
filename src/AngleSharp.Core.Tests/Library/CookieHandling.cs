@@ -419,6 +419,29 @@ namespace AngleSharp.Core.Tests.Library
                 "c-s=expires=1531601411~access=/clientimg/richmond/*!/content/richmond/*~md5=c56447496f01a9cd01bbec1b3a293357; path=/; secure");
         }
 
+        [TestCase("a=b; expires=0")]
+        [TestCase("a=b; expires=-1")]
+        [TestCase("a=b; expires=")]
+        [TestCase("a=b; expires=1")]
+        [TestCase("a=b; Expires=0; path=/")]
+        public void ShortExpiresValueDoesNotThrow(String header)
+        {
+            var mcp = new MemoryCookieProvider();
+            var url = Url.Create("http://www.example.com");
+            Assert.DoesNotThrow(() => mcp.SetCookie(url, header));
+        }
+
+        [Test]
+        public void LongWeekdayAndShorterRewrittenDateKeepTheNextCookie()
+        {
+            var mcp = new MemoryCookieProvider();
+            var url = Url.Create("http://www.example.com");
+            mcp.SetCookie(url, "a=1; expires=Wednesday, 21 Oct 2037 07:28:00 GMT,b=2;expires=2037-10-21 07:28:00");
+            var cookie = mcp.GetCookie(url);
+            StringAssert.Contains("a=1", cookie);
+            StringAssert.Contains("b=2", cookie);
+        }
+
         [Test]
         public void DataUrlShouldNotDeliverAnyCookie_Issue702()
         {

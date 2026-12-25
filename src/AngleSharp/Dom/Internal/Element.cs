@@ -291,7 +291,19 @@ namespace AngleSharp.Dom
         {
             // what a template holds is its content (HTML 4.12.3)
             get => this is Html.Dom.IHtmlTemplateElement template && !HasChildNodes ? template.Content.ChildNodes.ToHtml() : ChildNodes.ToHtml();
-            set => ReplaceAll(new DocumentFragment(this, value), false);
+            set
+            {
+                // a template's content is what is replaced (HTML 8.4.1); replacing the template's
+                // own children instead moved the new nodes behind the old content
+                if (this is Html.Dom.HtmlTemplateElement template)
+                {
+                    ((Node)template.Content).ReplaceAll(new DocumentFragment(this, value), false);
+                }
+                else
+                {
+                    ReplaceAll(new DocumentFragment(this, value), false);
+                }
+            }
         }
 
         /// <inheritdoc />
@@ -301,6 +313,7 @@ namespace AngleSharp.Dom
             set
             {
                 var parentNode = Parent;
+                var contextElement = parentNode as Element;
 
                 if (parentNode != null)
                 {
@@ -309,14 +322,19 @@ namespace AngleSharp.Dom
                         case NodeType.Document:
                             throw new DomException(DomError.NoModificationAllowed);
                         case NodeType.DocumentFragment:
-                            parentNode = new Html.Dom.HtmlBodyElement(Owner);
+                            // only the parsing takes a body as its context; the replacement
+                            // happens in the fragment (or shadow root) that holds this element
+                            contextElement = new Html.Dom.HtmlBodyElement(Owner);
                             break;
                     }
                 }
 
-                var parent = parentNode as Element ?? throw new DomException(DomError.NotSupported);
-                parent.InsertChild(parent.IndexOf(this), new DocumentFragment(parent, value));
-                parent.RemoveChild(this);
+                if (parentNode is null || contextElement is null)
+                {
+                    throw new DomException(DomError.NotSupported);
+                }
+
+                parentNode.ReplaceChild(new DocumentFragment(contextElement, value), this);
             }
         }
 
@@ -406,7 +424,8 @@ namespace AngleSharp.Dom
 
             while (node != null)
             {
-                if (sg.Match(node, node))
+                // :scope is the element closest() is called on (DOM 4.9), not each candidate
+                if (sg.Match(node, this))
                 {
                     return node;
                 }

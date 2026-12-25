@@ -333,6 +333,10 @@ namespace AngleSharp.Css.Parser
                     return AtKeywordStart();
 
                 case Symbols.RoundBracketOpen:
+                    // invalid in a selector, but a forgiving list balances it with its closing bracket
+                    _source.Next();
+                    return new CssSelectorToken(CssTokenType.Invalid, "(");
+
                 case Symbols.CurlyBracketOpen:
                 case Symbols.CurlyBracketClose:
                 case Symbols.Semicolon:

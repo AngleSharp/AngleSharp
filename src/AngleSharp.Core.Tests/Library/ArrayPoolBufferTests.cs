@@ -166,4 +166,51 @@ public class ArrayPoolBufferTests
         var parser = new AngleSharp.Html.Parser.HtmlParser();
         parser.ParseDocument(html.ToCharArray(), 0);
     }
+
+    [Test]
+    public void RemoveAtTheEndOfAFullBufferStaysInBounds()
+    {
+        using var b = new ArrayPoolBuffer(16);
+        var capacity = b.Capacity;
+
+        for (var i = 0; i < capacity - 8; i++)
+        {
+            b.Append('a');
+        }
+
+        b.Append("</script".AsSpan());
+        b.Remove(capacity - 8, 8);
+        Assert.AreEqual(new String('a', capacity - 8), b.GetDataAndClear().ToString());
+    }
+
+    [Test]
+    public void RemoveInTheMiddleShiftsTheWholeTail()
+    {
+        using var b = new ArrayPoolBuffer(64);
+        b.Append("abcXYdefghij".AsSpan());
+        b.Remove(3, 2);
+        Assert.AreEqual("abcdefghij", b.GetDataAndClear().ToString());
+    }
+
+    [Test]
+    public void RemoveAfterCommittedTextOnlyTouchesPendingText()
+    {
+        using var b = new ArrayPoolBuffer(64);
+        b.Append("first".AsSpan());
+        var first = b.GetDataAndClear();
+        b.Append("seXXXXcond".AsSpan());
+        b.Remove(2, 4);
+        Assert.AreEqual("second", b.GetDataAndClear().ToString());
+        Assert.AreEqual("first", first.ToString());
+    }
+
+    [Test]
+    public void RemoveOutOfRangeThrows()
+    {
+        using var b = new ArrayPoolBuffer(64);
+        b.Append("abc".AsSpan());
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(2, 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(4, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => b.Remove(-1, 1));
+    }
 }
