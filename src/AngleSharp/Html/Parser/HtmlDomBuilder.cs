@@ -66,6 +66,8 @@ namespace AngleSharp.Html.Parser
         // scope does not walk the stack when there is none
         private Int32 _openParagraphs;
         private Boolean _ended;
+        // The next token loses its leading newline, as it follows a pre, listing or textarea
+        private Boolean _skipNewLine;
 
         private Func<IConstructableElement, Boolean>? _shouldEnd;
         private readonly IDomConstructionElementFactory<TDocument, TElement> _elementFactory;
@@ -225,6 +227,8 @@ namespace AngleSharp.Html.Parser
             do
             {
                 ref var token = ref _tokenizer.GetStructToken();
+                SkipNewLine(ref token);
+
                 if (token.Type == HtmlTokenType.EndOfFile)
                 {
                     Consume(ref token);
@@ -298,6 +302,8 @@ namespace AngleSharp.Html.Parser
             Boolean Worker(TokenizerMiddleware middleware)
             {
                 var token = _tokenizer.GetStructToken();
+                SkipNewLine(ref token);
+
                 if (token.Type == HtmlTokenType.EndOfFile)
                 {
                     Consume(ref token);
@@ -325,6 +331,7 @@ namespace AngleSharp.Html.Parser
             _tokenizer.ResetBuffer();
             _document.Clear();
             _ended = false;
+            _skipNewLine = false;
             _frameset = true;
             _openElements.Clear();
             _openDepths.Clear();
@@ -1288,7 +1295,7 @@ namespace AngleSharp.Html.Parser
 
                 AddElement(ref tag);
                 _frameset = false;
-                PreventNewLine();
+                _skipNewLine = true;
             }
             else if (tagName.Is(TagNames.Button))
             {
@@ -1358,7 +1365,7 @@ namespace AngleSharp.Html.Parser
                 _previousMode = _currentMode;
                 _frameset = false;
                 _currentMode = HtmlTreeMode.Text;
-                PreventNewLine();
+                _skipNewLine = true;
             }
             else if (tagName.Is(TagNames.Select))
             {
@@ -4094,18 +4101,22 @@ namespace AngleSharp.Html.Parser
         }
 
         /// <summary>
-        /// Gets the next token and removes the starting newline, if it has one.
+        /// Removes the starting newline of the token right after a pre, listing or textarea start
+        /// tag. Those tags only leave a flag for the parsing loop: reading the next token while
+        /// handling them would recurse once for each of any number of consecutive pre tags.
         /// </summary>
-        private void PreventNewLine()
+        /// <param name="token">The token that has just been read.</param>
+        private void SkipNewLine(ref StructHtmlToken token)
         {
-            var temp = _tokenizer.GetStructToken();
-
-            if (temp.Type == HtmlTokenType.Character)
+            if (_skipNewLine)
             {
-                temp.RemoveNewLine();
-            }
+                _skipNewLine = false;
 
-            Home(ref temp);
+                if (token.Type == HtmlTokenType.Character)
+                {
+                    token.RemoveNewLine();
+                }
+            }
         }
 
         /// <summary>
