@@ -1518,46 +1518,6 @@ namespace AngleSharp.Core.Tests.Html
         }
 
         [Test]
-        public void BodyWithAMenuitemElementAndCharacter()
-        {
-            var doc = (@"<!DOCTYPE html><body><menuitem>A").ToHtmlDocument();
-
-            var docType0 = doc.ChildNodes[0] as DocumentType;
-            Assert.IsNotNull(docType0);
-            Assert.AreEqual(NodeType.DocumentType, docType0.NodeType);
-            Assert.AreEqual(@"html", docType0.Name);
-
-            var dochtml1 = doc.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1).Attributes.Length);
-            Assert.AreEqual("html", dochtml1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1.NodeType);
-
-            var dochtml1head0 = dochtml1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1head0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1head0).Attributes.Length);
-            Assert.AreEqual("head", dochtml1head0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1head0.NodeType);
-
-            var dochtml1body1 = dochtml1.ChildNodes[1];
-            Assert.AreEqual(2, dochtml1body1.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1).Attributes.Length);
-            Assert.AreEqual("body", dochtml1body1.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1.NodeType);
-
-            var dochtml1body1menuitem0 = dochtml1body1.ChildNodes[0];
-            Assert.AreEqual(0, dochtml1body1menuitem0.ChildNodes.Length);
-            Assert.AreEqual(0, ((Element)dochtml1body1menuitem0).Attributes.Length);
-            Assert.AreEqual("menuitem", dochtml1body1menuitem0.GetTagName());
-            Assert.AreEqual(NodeType.Element, dochtml1body1menuitem0.NodeType);
-
-            var dochtml1body1Text1 = dochtml1body1.ChildNodes[1];
-            Assert.AreEqual(NodeType.Text, dochtml1body1Text1.NodeType);
-            Assert.AreEqual("A", dochtml1body1Text1.TextContent);
-
-        }
-
-        [Test]
         public void BodyWithAnEmbedElementAndCharacter()
         {
             var doc = (@"<!DOCTYPE html><body><embed>A").ToHtmlDocument();

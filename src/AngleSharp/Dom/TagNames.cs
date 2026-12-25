@@ -826,7 +826,7 @@ namespace AngleSharp.Dom
 
         internal static readonly HashSet<StringOrMemory> AllBodyClosed = new (WellKnownNameComparer.Instance)
         {
-            MenuItem, Param, Source, Track
+            Param, Source, Track
         };
 
         internal static readonly HashSet<StringOrMemory> AllNoScript = new (WellKnownNameComparer.Instance)

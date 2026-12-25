@@ -4,8 +4,8 @@ Released on Friday, December 25 2026.
 
 - Improved performance of parsing many `<meta>` elements (#1475)
 - Fixed end tags at a MathML text integration point bypassing the foreign content rules (GHSA-582g-5fmf-jrqw)
-- Fixed end tags at a MathML text integration point (`mi`, `mo`, `mn`, `ms`, `mtext`) bypassing the foreign content rules ( GHSA-582g-5fmf-jrqw)
 - Fixed a self-closing `<script/>` in SVG or MathML closing an open `script` ancestor
+- Fixed `<menuitem>` being parsed as a void element; it is an ordinary element in the HTML Standard
 - Fixed text in and after a `<frameset>` keeping only its leading whitespace instead of every whitespace character
 - Fixed SVG and MathML elements named like `tr`, `td` or `tbody` counting as HTML table elements in scope checks and when closing cells
 - Fixed `<isindex>` being expanded into a form with a prompt and an input, which the HTML Standard dropped; it is an ordinary element
